@@ -3,7 +3,7 @@
 ## Scope and checkout
 
 - Follow the user's task and inspect the actual path, remotes, branch, worktrees and working-tree changes before editing. Read applicable nested instructions.
-- Use explicit working directories, preserve unrelated edits and isolate concurrent writers in separate branches/worktrees. Start Plugins tasks from verified `main` on a `codex/` branch unless instructed otherwise.
+- Use explicit working directories, preserve unrelated edits and isolate concurrent writers in separate branches/worktrees. Start Plugins tasks from verified `main` on a standard topic branch (`feat/`, `fix/`, `refactor/`, `docs/`, `chore/`) unless instructed otherwise.
 - Locate related checkouts by their remotes rather than assuming sibling paths. Inspect their own instructions before changing them.
 - Keep documentation, UI text, comments and diagnostics in English. Retain existing Chinese/English document pairs; translate Chinese-only documents rather than deleting their content.
 
