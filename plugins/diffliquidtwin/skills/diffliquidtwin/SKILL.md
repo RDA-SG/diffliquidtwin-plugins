@@ -45,16 +45,35 @@ does not certify trajectory-gradient accuracy.
 
 ## Sessions, sources and recovery
 
-open_hall() creates an independent workspace and editable application session.
-Retain sessionId and pass it to stateful calls. Reopen with that sessionId; login
-and MCP transport identity do not choose an application session. list_workspaces
-finds retained experiments. workspaceId opens read-only; sourceWorkspaceId copies
-inputs into an editable workspace without historical results. Recover a
-connection by reusing the session; check actual state before retrying a timed-out
-write or job submission.
+Call `open_hall()` first for a new modeling request so the user can see the live
+workbench before modeling starts. It creates an independent writable experiment
+with `starter='blank'` by default. Pass `starter` only if the user explicitly
+requests a named reference Hall (`schematic`, `vera-rubin-nvl72` or `dsx-v2`);
+check the connected schema and `get_hall.starterTemplates` rather than assuming
+an older service supports this workflow.
+
+Retain `sessionId` and pass it to stateful calls. Reopen an existing experiment
+with that `sessionId`, not a fresh blank workspace. Login and MCP transport do
+not choose an application session. `list_workspaces` finds retained experiments.
+`workspaceId` opens read-only; `sourceWorkspaceId` copies inputs into a writable
+workspace without historical results. Do not combine `starter` with a session,
+workspace, source workspace or source scene selector. Recover a connection by
+reusing the session; check actual state before retrying a timed-out write or job
+submission.
 
 Keep current inputs, displayed immutable results and camera independent. Read
 revisions before editing, reconcile conflicts and preserve newer user edits.
+If a write returns `user_paused_ai`, stop writes and wait for the user to choose
+**Allow AI**. Reads and `validateOnly=True` checks remain available; do not
+circumvent the pause with another session or replay queued writes. After handoff,
+read `recentHumanEdits` with `get_hall` (Hall draft) or `get_scene` (target scene),
+reconcile changes and deletions, and reread the inputs you intend to edit. The
+`humanFloorRevision` fence rejects unacknowledged writes with `revision_conflict`
+unless the target has been read or the caller supplies its matching
+`expectedDraftRevision` or `expectedRevision`. On conflict, refresh and rebase
+only the intended change; never overwrite newer edits or recreate deleted targets
+without user direction.
+
 Use explicit sceneId for a current ordinary scene and sourceRunId for a deliberate
 saved-run variant. A Python analysis needs its original execution code; a source
 ID alone cannot repeat arbitrary analysis controls. Displaying a result does not replace current settings or pick
@@ -62,10 +81,27 @@ the next Run inputs. Reopening a panel does not authorize another computation.
 
 ## Build and run ordinary scenes
 
-Use create_hall for parameterized rooms and create_scene/update_scene for composed
-equipment, ports, groups and pipes. Geometry uses metres and rotationY radians.
-Exact routes retain supplied paths; explicit auto routing connects declared
-ports around geometry. Geometry alone has no numerical coverage.
+Use `create_hall` for parameterized rooms. For a custom `cooling-scene/v1`
+model, avoid one monolithic write. After opening the workbench, build in four
+stages, passing the current scene revision as `expectedRevision` on edits:
+
+1. **Place the core equipment.** Call `create_scene(show=True)` with core plant
+   and IT equipment. Retain its `sceneId` and revision.
+2. **Connect the loop.** Use `update_scene` batches to add terminal units and
+   routed supply/return pipes. Resolve `diagnostics.unconnectedPorts` using its
+   exact equipment and port IDs. Geometry uses metres and `rotationY` radians.
+   Exact routes retain supplied paths; explicit auto routing connects declared
+   ports around geometry. Geometry alone has no numerical coverage.
+3. **Bind the numerical model.** Use `update_scene` to attach either
+   `solverExport` or `solverModel`. Check `diagnostics.solverBound` and resolve
+   `diagnostics.unmappedEquipmentIds` for equipment intended to be solved. An
+   empty unmapped list before binding is not evidence of coverage. Identify
+   any deliberately visual-only equipment.
+4. **Validate, save, then run.** Call
+   `configure_scenario(sceneId, validateOnly=True)` with the intended config,
+   then `configure_scenario(sceneId, expectedRevision)` with the same accepted
+   config and reviewed revision. Use the saved revision for `run_simulation`
+   when the user requests a run. Follow the scenario and job rules below.
 
 Attach an executable supported solverModel, or use advertised solverExport for
 two-port devices (including crah_coil and cooling_tower), four-port
@@ -122,21 +158,21 @@ Use `validateOnly=true` to check a candidate without editing the draft. Invalid
 bindings leave the draft unchanged. Hybrid liquid+air and standalone air
 allocations conserve total IT power; do not manually add a second air copy.
 
-For ordinary simulation, prefer JSON configuration over Python analysis:
+For ordinary simulation, prefer JSON configuration over Python analysis.
+For an existing scene, read `get_scene(sceneId)` for its saved scenario,
+numerical association and revision before stage 4. Validate a complete config
+against the advertised ordinary schema. Validation checks static admission
+and targets without a solve, a job or an input mutation; read-only sessions may
+validate. For a small edit, modify the full config just read, preserving
+controls, limits, events and output times. A supplied config is not a patch;
+Hall recipes and convenience patches stay scoped to Hall.
 
-1. Read get_scene(sceneId), saved scenario, numerical association and revision.
-2. If configure_scenario advertises sceneId and the ordinary schema, validate a
-   complete config with validateOnly=true. It checks static admission and targets
-   without a solve, job or input mutation. Read-only sessions may validate.
-3. Save the complete accepted config with sceneId and expectedRevision. For a
-   small edit, modify the full config just read, preserving controls, limits,
-   events and output times. Omission resolves ordinary defaults; it is not a
-   patch. Hall recipes/convenience patches stay scoped to Hall.
-4. Run sceneId with the reviewed revision. Omitted config uses saved settings;
-   explicit config is a complete one-run replacement and saves nothing. Use
-   sourceRunId for an immutable result variant; no selector uses the Hall draft.
-5. Retain jobId, poll get_hall/list_simulations to terminal status, and inspect
-   actual saved inputs/execution. A queued job or static admission is no result.
+Omitting run config uses the saved scenario; explicit config is a complete
+one-run replacement and saves nothing. Use `sourceRunId` for an immutable result
+variant. Without a source selector, a run uses the Hall draft and cannot run an
+empty workspace without explicit inputs. Retain `jobId`, poll `get_hall` or
+`list_simulations` to terminal status, and inspect the saved inputs and actual
+execution. A queued job or static admission is not a result.
 
 If persistent scene settings are absent but run_simulation advertises sceneId/
 config, an explicitly requested one-run experiment may still use them. Explain
