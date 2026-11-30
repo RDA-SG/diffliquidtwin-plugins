@@ -3,8 +3,8 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-Plugin **0.5.1** targets Platform **0.12.7** and Engine **0.12.2** as
-source candidates, without announcing deployment or a `1.0` release.
+Plugin **0.5.2** pairs with Platform **0.13.0** and Engine **0.12.2**.
+This source pairing does not identify the deployed service version.
 
 ## Simulation scope and physical evidence
 
