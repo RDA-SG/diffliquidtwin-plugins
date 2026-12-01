@@ -38,15 +38,19 @@ controls without assuming a fixed percentage improvement.
 
 ## Python execution and publication
 
-`run_analysis` uses a supported executable scene, explicit
-model or immutable simulation-backed saved-run source and
-the shared asynchronous scheduler. Inspect the actual worker context and APIs;
+`run_analysis` uses the shared asynchronous scheduler. For analysis and all six
+named tasks, follow the [input revision rules](../SKILL.md#sessions-sources-and-recovery):
+use an explicit current `sceneId` with its `expectedRevision`, or guard current
+Hall draft inputs with `expectedDraftRevision`. Use `sourceRunId` separately for
+an immutable saved-run source. Do not pair `sceneId` with `model` or `sourceRunId`.
+Inspect the actual worker context and APIs;
 ctx exposes model, scene, scenario and output directory. Publish numerical fields
 through ctx.publish and artifacts through ctx.publish_artifact. Both require
 simulation-backed runIds (simulation or solver-backed analysis) or a sceneId with
 solverModel, plus explicit provenance relating content to simulation inputs/load
 schedules, outputs, model diagnostics or derived postprocessing. A visual-only
-scene without model/sourceRunId is rejected. An unused solverModel or unrelated
+scene cannot be an execution source; attach an executable model or select a
+separate supported source. An unused solverModel or unrelated
 runId never authorizes arbitrary external charts/fields. Fields use exact
 entity IDs, sorted seconds, time-major values, explicit units/provenance and null
 for unavailable data; they cannot impersonate builtins. Actual solver/spatial
@@ -221,7 +225,9 @@ identity (including Engine task code); unchanged requests report `reused` withou
 repeating three-grid solves. Changed inputs require new evidence.
 
 Read `get_observation_reports(runId).thermal_transport.gradient_certificate`
-alongside `resolution_certificate`. Inspect `layer1_ad_fd_parity`,
+alongside `resolution_certificate` when transport evidence exists. A completed
+analysis with no saved solver model returns `status: "unavailable"` and
+`thermal_transport: null`; do not treat either as a numerical certificate. Inspect `layer1_ad_fd_parity`,
 `layer2_temporal_convergence`, selected `resolution`, `references`,
 `candidate_relative_error`, `reference_relative_change` and the declared budget.
 The three-grid error includes candidate/reference error plus reference change.

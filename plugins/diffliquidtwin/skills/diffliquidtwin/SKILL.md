@@ -61,18 +61,31 @@ workspace, source workspace or source scene selector. Recover a connection by
 reusing the session; check actual state before retrying a timed-out write or job
 submission.
 
-Keep current inputs, displayed immutable results and camera independent. Read
-revisions before editing, reconcile conflicts and preserve newer user edits.
-If a write returns `user_paused_ai`, stop writes and wait for the user to choose
-**Allow AI**. Reads and `validateOnly=True` checks remain available; do not
-circumvent the pause with another session or replay queued writes. After handoff,
-read `recentHumanEdits` with `get_hall` (Hall draft) or `get_scene` (target scene),
-reconcile changes and deletions, and reread the inputs you intend to edit. The
-`humanFloorRevision` fence rejects unacknowledged writes with `revision_conflict`
-unless the target has been read or the caller supplies its matching
-`expectedDraftRevision` or `expectedRevision`. On conflict, refresh and rebase
-only the intended change; never overwrite newer edits or recreate deleted targets
-without user direction.
+Keep current inputs, displayed immutable results and camera independent. The
+Co-Pilot edit lease is workspace-scoped; the viewer is bound to a session and
+may be read-only. Only the current writable viewer can **Pause AI** or
+**Take over** and later choose **Allow AI**. Reads, view navigation and
+`validateOnly=true` checks do not acquire the edit lease. If a write returns
+`user_paused_ai`, stop writes and wait for **Allow AI**; never open another
+session to bypass the pause. After handoff, read `recentHumanEdits` with
+`get_hall` or `get_scene` and reread the actual targets. An unacknowledged
+human edit can cause `revision_conflict`; acknowledge with a target read or a
+matching revision and reconcile changes and deletions before proceeding.
+On conflict, rebase only the intended change. Never replay stale writes or
+recreate deleted targets without user direction.
+
+Use `expectedRevision` from `get_scene(sceneId).revision` on scene updates,
+deletes, scenario saves and scene execution. Copy in place through
+`create_scene(sourceSceneId=..., expectedRevision=...)`; to fork into a writable
+experiment, use `open_hall(sourceWorkspaceId=..., sourceSceneId=...,
+expectedRevision=...)`. Do not send a scene revision without a scene source.
+Use `get_hall().draftRevision` as `expectedDraftRevision` when editing or
+executing current Hall draft inputs. Both guard fields are advertised on
+`run_analysis` and the six differentiable tasks; choose the guard for the
+actual input source, not the panel's displayed result. Immutable `sourceRunId`
+variants do not use the draft or scene guard. For a confirmed `delete_simulation`,
+pass the run's `resultFieldsRevision` as `expectedRevision`, including `0` when
+unpublished. For `delete_artifact`, use the artifact's own revision.
 
 Use explicit sceneId for a current ordinary scene and sourceRunId for a deliberate
 saved-run variant. A Python analysis needs its original execution code; a source
@@ -82,35 +95,53 @@ the next Run inputs. Reopening a panel does not authorize another computation.
 ## Build and run ordinary scenes
 
 Use `create_hall` for parameterized rooms. For a custom `cooling-scene/v1`
-model, avoid one monolithic write. After opening the workbench, build in four
-stages, passing the current scene revision as `expectedRevision` on edits:
+model, work in vertical slices. Separate **geometry** (equipment, groups and
+routes), **attachments** (`parentId`, port endpoints and exact solver-to-spatial
+bindings) and the optional flat V3 **`solverModel`**. These are modeling roles,
+not three new top-level fields. The configuration panel reads V3 component
+parameters; change the graph with an explicit scene patch. Hall draft
+`parameters` and supported `componentParameters` are editable separately.
 
-1. **Place the core equipment.** Call `create_scene(show=True)` with core plant
-   and IT equipment. Retain its `sceneId` and revision.
-2. **Connect the loop.** Use `update_scene` batches to add terminal units and
-   routed supply/return pipes. Resolve `diagnostics.unconnectedPorts` using its
-   exact equipment and port IDs. Geometry uses metres and `rotationY` radians.
-   Exact routes retain supplied paths; explicit auto routing connects declared
-   ports around geometry. Geometry alone has no numerical coverage.
-3. **Bind the numerical model.** Use `update_scene` to attach either
-   `solverExport` or `solverModel`. Check `diagnostics.solverBound` and resolve
-   `diagnostics.unmappedEquipmentIds` for equipment intended to be solved. An
-   empty unmapped list before binding is not evidence of coverage. Identify
-   any deliberately visual-only equipment.
-4. **Validate, save, then run.** Call
-   `configure_scenario(sceneId, validateOnly=True)` with the intended config,
-   then `configure_scenario(sceneId, expectedRevision)` with the same accepted
-   config and reviewed revision. Use the saved revision for `run_simulation`
-   when the user requests a run. Follow the scenario and job rules below.
+1. **Show the footprint first.** Aim to commit the campus bay/zone footprint
+   and primary plant anchors in the first minute with `create_scene(show=true)`.
+   Retain `sceneId` and `revision`, not just the panel's displayed name.
+2. **Complete one hall or pod at a time.** Use revision-guarded `update_scene`
+   batches for equipment, attachments and routed supply/return pipes. Declare
+   `equipment[].role` (`process`, `enclosure`, `context`) and `ports[].termination`
+   (`coupled`, `capped`, `drain`, `vent`, `standby`, `external`) intentionally.
+   Only unconnected `coupled` ports count as missing links; a termination is
+   not a boundary-condition declaration. Geometry uses metres and `rotationY`
+   radians. Exact routes retain supplied paths; explicit auto routes join
+   declared ports around geometry.
+3. **Bind and verify that slice.** Attach or extend a single-loop `solverModel`
+   (or generate it with a supported `solverExport`). Read `get_scene(sceneId)`
+   for the full document, projected geometry and exact diagnostic IDs, or
+   `get_hall(sceneId=..., includeConfiguration=true)` for effective configuration.
+   Do not treat slim `create_scene`/`update_scene` receipts as scene documents.
+   Check `solverBound` and reconcile `unmappedEquipmentIds`: enclosures,
+   context and assemblies covered by mapped parts do not need fake bindings.
+   An empty unmapped list before model attachment proves no coverage. Use
+   `configure_scenario(sceneId=..., config=..., validateOnly=true)` to check the
+   executable single-loop slice without saving or solving it. If earlier slices
+   are not yet connected, validate against the intended slice, not a guessed
+   campus-wide configuration.
+4. **Join the campus and validate again.** Tie completed slices into the campus
+   headers and validate the combined model and full scenario. Save the reviewed
+   `config` with `configure_scenario(sceneId=..., expectedRevision=..., config=...)`;
+   use its returned revision for `run_simulation` when the user requests a run.
+   Static validation is not a result.
 
 Attach an executable supported solverModel, or use advertised solverExport for
 two-port devices (including crah_coil and cooling_tower), four-port
 heat_exchanger/CDU and chiller, and one-port expansion_tank. HX ports use
 secondary_in/out (or in/out) plus primary_in/out; chiller uses evap_in/out and
 cond_in/out. Paired passages retain primary_hx_mapping/chiller_coupling,
-primary_fluid and explicit thermal_geometry. Only the canonical
-secondary/evaporator edge maps to the equipment; query the other solver passage
-by its exact ID. A tank liquid port creates a 0 Pa mechanical reference and
+primary_fluid and explicit thermal_geometry. Keep `nodes`, `components`,
+`observations` and `couplings` separate in `solverModel.metadata.spatialMapping`.
+For an HX, an unassigned primary companion can inherit the secondary's spatial
+owner. If the primary explicitly maps to another object, do not count it in the
+secondary object's `solverEdgeIds`. Use the exact solver passage ID to inspect
+its results. A tank liquid port creates a 0 Pa mechanical reference and
 permits solverExport.boundaryConditions=[]. Conservative transport is the
 default where admitted. Exported pipe inner bores and routed lengths may supply
 pipe inventory with source.basis=3d-instance-geometry. Chillers, HX/CDUs, towers,
@@ -271,10 +302,20 @@ jobs use `get_task_result(jobId)` and have no 3D simulation frames.
 
 ## Present, retain and clean
 
-Use focus_hall to select exact entities, results, metrics and time/window, or to
-open the existing selection trend. Unmapped numerical channels can plot without
-camera targets. Request camera movement explicitly and only for spatial objects;
-selection does not imply movement. Geometry previews have no computed readings.
+Use `focus_hall` to open a saved scene, or to select exact entities, results,
+metrics, time/window or the existing selection trend. Request camera movement
+explicitly and only for spatial objects. Unmapped numerical channels can plot
+without camera targets; geometry previews have no computed readings. Leave
+**Follow AI** off unless the user opts in. Let the user navigate with Back or
+**◀ Rev 1..N ▶**: the stepper selects surviving changed entities from available
+activity, not an old document, and does not undo edits.
+
+Inline is a bounded-height host card; use concise updates and avoid unnecessary
+camera changes while the user inspects. Fullscreen, when supported by the host,
+gives more room for campus geometry, editors and docked charts without changing
+sessions. Do not assume a tool result opened a panel or force a host layout
+change. If a panel is superseded, let the user choose **Reopen here** for the
+same session; do not create a replacement experiment.
 
 view.sequence acknowledges receipt, not rendering. Check actual
 context.appliedViewSequence, source/selection and viewError before claiming that
