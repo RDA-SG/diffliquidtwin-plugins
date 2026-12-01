@@ -102,6 +102,23 @@ not three new top-level fields. The configuration panel reads V3 component
 parameters; change the graph with an explicit scene patch. Hall draft
 `parameters` and supported `componentParameters` are editable separately.
 
+On services advertising the Wave 11 scene fields, use `groups[].kind`
+(`campus`, `hall`, `plant`, `zone`, `pod`, `row`, `aisle`, or `group`; default
+`group`) and `equipment[].lifecycle` (`installed`, `planned`, or `reserved`;
+default `installed`). These describe spatial hierarchy and planning state, not
+solver participation. Keep names local: `HAC02` under `DH03`, or `R14` under
+its row, not `DH03 HAC02` or `R14 · planned rack`. Use stable, scene-unique
+IDs and `parentId` for ownership; keep status in `lifecycle`.
+
+Use `enclosure` for architectural shells and partitions (for example,
+`hac_frame`, `hac_panel`, `ceiling_panel`, `soffit`, `security_mesh`), and
+`context` for passive facility services and instrumentation (for example,
+`boundary`, `floor_drain`, `air_duct`, `cable_tray`, `bms_panel`, `instrument`).
+Those kinds infer roles only when the item is unported and unbound and no
+explicit role was provided. Use `process` for intended process equipment;
+never add fake bindings to passive geometry. Check `describe_hall` before using
+new fields on an older backend.
+
 1. **Show the footprint first.** Aim to commit the campus bay/zone footprint
    and primary plant anchors in the first minute with `create_scene(show=true)`.
    Retain `sceneId` and `revision`, not just the panel's displayed name.
