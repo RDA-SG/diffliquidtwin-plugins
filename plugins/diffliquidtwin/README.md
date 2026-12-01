@@ -2,15 +2,16 @@
 
 Build cooling models, run simulations and Python analyses, and explore results in linked 3D views and charts with the Red Dot AI hosted service.
 
-## Version 0.5.2
+## Version 0.5.3
 
 Guidance now covers supported ordinary composed-scene simulations, saved
 settings/revisions, explicit current versus historical inputs, numerical/spatial
 mapping and truthful safety/energy/accuracy evidence. Advanced Python/task usage
 is available separately, including all six task tools and the synchronous versus
-asynchronous assimilation modes. Plugin **0.5.2** is paired with Platform
-**0.13.0** and Engine **0.12.2**. The staged co-modeling workflow starts with a
-blank workbench and leaves modeling decisions with the user. Installing this package
+asynchronous assimilation modes. Plugin **0.5.3** is paired with Platform
+**0.13.1** and Engine **0.12.3**. The co-modeling workflow starts with a blank
+workbench, then builds and validates one hall or pod at a time before joining
+them into a campus model. Modeling decisions remain with the user. Installing this package
 does not deploy its backend. Discover actual connected capabilities
 instead of assuming production availability from a version number.
 
