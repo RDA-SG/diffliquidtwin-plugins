@@ -92,6 +92,43 @@ saved-run variant. A Python analysis needs its original execution code; a source
 ID alone cannot repeat arbitrary analysis controls. Displaying a result does not replace current settings or pick
 the next Run inputs. Reopening a panel does not authorize another computation.
 
+## Author 3D geometry
+
+- **Ports.** In equipment-local coordinates, place each coupled port on its
+  intended outer face: set the normal-axis coordinate `i` to
+  `±dimensions[i] / 2`, keep the other coordinates within the face, and set
+  `direction` to the outward unit normal (for example, `[1, 0, 0]` on `+X`).
+  Keep all port positions inside or on the equipment box; do not bury coupled
+  ports inside it. The equipment's `rotationY` rotates the port and its direction
+  together.
+- **Roles.** Reserve `role="enclosure"` for architecture such as shells, floors,
+  partitions and aisle containment (for example, `raised_floor`, `hac_frame`,
+  `hac_panel`), never for equipment skids. Use `process` for process equipment
+  and `context` for passive services and instruments (for example,
+  `floor_drain`, `air_duct`, `cable_tray`, `bms_panel`). The service infers
+  roles for known kinds only when the item is unported, unbound and has no
+  explicit role. Do not add fake solver bindings to passive geometry.
+- **Datum and floors.** Use world `y = 0` as the ground datum. Ground-seated
+  equipment should have `bounds.min.y >= 0` (for a centered body, set
+  `center.y` to half its height). Treat a raised floor as a separate elevated
+  enclosure. Leave room for the full pipe diameter and clearance below the
+  deck underside; do not route through a solid slab. On services supporting
+  these modes, `Full` keeps floors opaque, `Cutaway` makes decks above
+  lower pipes or equipment translucent, and `Inspect` peels obstructing slabs
+  when inspecting a below-deck target or route. Visibility is not clearance.
+- **Routes.** Use `exact` for authored waypoints: the service retains the path,
+  so have the pipe leave each port along its outward direction, regardless of
+  route point order. Check the full pipe envelope against equipment and solid
+  barriers. Use `auto` to join declared ports around obstacles. Default auto
+  layers stay above the ground datum by the routing clearance; use explicit sub-datum
+  `layerHeightsM` or sub-datum endpoint ports only for intended below-ground
+  routing. Below a raised deck does not necessarily mean below ground. Inspect
+  resolved geometry and, where available, advisory `geometryWarnings`; a
+  successful save or solve does not establish a collision-free route.
+
+Check `describe_hall` and the connected schemas before relying on these
+capabilities on an older backend.
+
 ## Build and run ordinary scenes
 
 Use `create_hall` for parameterized rooms. For a custom `cooling-scene/v1`
@@ -110,15 +147,6 @@ solver participation. Keep names local: `HAC02` under `DH03`, or `R14` under
 its row, not `DH03 HAC02` or `R14 · planned rack`. Use stable, scene-unique
 IDs and `parentId` for ownership; keep status in `lifecycle`.
 
-Use `enclosure` for architectural shells and partitions (for example,
-`hac_frame`, `hac_panel`, `ceiling_panel`, `soffit`, `security_mesh`), and
-`context` for passive facility services and instrumentation (for example,
-`boundary`, `floor_drain`, `air_duct`, `cable_tray`, `bms_panel`, `instrument`).
-Those kinds infer roles only when the item is unported and unbound and no
-explicit role was provided. Use `process` for intended process equipment;
-never add fake bindings to passive geometry. Check `describe_hall` before using
-new fields on an older backend.
-
 1. **Show the footprint first.** Aim to commit the campus bay/zone footprint
    and primary plant anchors in the first minute with `create_scene(show=true)`.
    Retain `sceneId` and `revision`, not just the panel's displayed name.
@@ -128,8 +156,8 @@ new fields on an older backend.
    (`coupled`, `capped`, `drain`, `vent`, `standby`, `external`) intentionally.
    Only unconnected `coupled` ports count as missing links; a termination is
    not a boundary-condition declaration. Geometry uses metres and `rotationY`
-   radians. Exact routes retain supplied paths; explicit auto routes join
-   declared ports around geometry.
+   radians. Follow the [3D geometry rules](#author-3d-geometry) for ports,
+   floors and routing.
 3. **Bind and verify that slice.** Attach or extend a single-loop `solverModel`
    (or generate it with a supported `solverExport`). Read `get_scene(sceneId)`
    for the full document, projected geometry and exact diagnostic IDs, or

@@ -257,14 +257,13 @@ this does not qualify every coupled model or trajectory gradient.
 
 ## Multi-circuit water networks and composed equipment
 
-Follow the [scene authoring rules](../SKILL.md#build-and-run-ordinary-scenes)
-when preparing geometry for analysis. On Wave 11-capable services, use
+Follow the [scene authoring workflow](../SKILL.md#build-and-run-ordinary-scenes)
+and the shared [3D geometry rules](../SKILL.md#author-3d-geometry) for ports,
+enclosures, raised floors and routing. On Wave 11-capable services, use
 `groups[].kind` for hierarchy and `equipment[].lifecycle` (`installed`,
 `planned`, `reserved`) for planning state. Name equipment locally (for example,
-`R14`), without parent prefixes or suffixes such as `· planned rack`. Explicit
-roles override inference: an unported, unbound `hac_door` or `air_plenum` is
-normally `enclosure`; `service_boundary`, `bms_panel` or `leak_detector` is
-normally `context`. Neither a group kind, a lifecycle nor a display label
+`R14`), without parent prefixes or suffixes such as `· planned rack`.
+Neither a group kind, a lifecycle nor a display label
 establishes numerical participation. Read exact associations from the projected
 scene or spatial descriptors and use saved samples for evidence. Use the
 `cooling-scene/v1` document, not the `hall-view/v1` projection, for updates.
