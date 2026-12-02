@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.5.4
+
+- Wave 11 authoring guidance distinguishes spatial groups and equipment lifecycle (`installed`, `planned`, `reserved`) from solver participation. It explains local naming, stable IDs, and process, enclosure, and context roles.
+- Wave 13 guidance places ports on equipment outer surfaces with explicit outward directions, separates enclosure geometry from process equipment, and explains 3D routing between real port poses. Discover the connected service's capabilities before using new fields.
+- Paired release: Platform 0.13.2 and Engine 0.12.4. Installing the plugin does not deploy the backend.
+
+## 0.5.3
+
+- Defined the Wave 10 vertical-slice workflow: build and validate a hall or pod before joining slices into a campus model. Paired with Platform 0.13.1 and Engine 0.12.3.
+
+## 0.5.2
+
+- Introduced staged cooling-scene co-modeling from a blank workbench, with explicit current versus historical inputs and user-owned modeling decisions. Paired with Platform 0.13.0 and Engine 0.12.2.

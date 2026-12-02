@@ -34,10 +34,10 @@ physical coverage, safety or gradient accuracy.
 The [ordinary-simulation upgrade design](docs/PLUGIN_PRODUCT_UPGRADE_DESIGN.md)
 is a historical record of the implemented Plugin, MCP and UI work and its
 original acceptance boundaries.
-The release pairs Plugin **0.5.3** with Platform
-**0.13.1** and Engine **0.12.3**. This pairing does not announce deployment
-or a published client release; existing installations follow the host's normal
-update workflow.
+The release pairs Plugin **0.5.4** with Platform
+**0.13.2** and Engine **0.12.4**. See the [changelog](CHANGELOG.md) for
+release changes. The pairing does not identify the deployed service; existing
+client installations follow the host's normal update workflow.
 
 Historical production acceptance (2026-11-12) passed after the host connection
 catalog was refreshed: actual saved-result trends, English/Chinese release dialogs and
