@@ -129,6 +129,33 @@ the next Run inputs. Reopening a panel does not authorize another computation.
 Check `describe_hall` and the connected schemas before relying on these
 capabilities on an older backend.
 
+## Naming and group kinds
+
+For new `name` and `title` values on scenes, groups, equipment, pipes, models,
+scenarios and artifacts, default to concise English engineering identifiers or
+names (`DH01`, `HAC-03`, `CDU-01`, `Row-02L`), regardless of the conversation
+language. Use another language only if the user explicitly requests it for the
+names. Keep `name` local: do not repeat `kind`, the parent path or `lifecycle`
+in it. For example, use `HAC-03` under `DH01`, not `DH01 HAC-03`, and `R14`,
+not `R14 · planned rack`. Use stable, scene-unique IDs and `parentId` for
+hierarchy; use `equipment[].lifecycle` (`installed`, `planned`, `reserved`;
+default `installed`) for planning state.
+
+Use `groups[].kind` (default `group`) to distinguish logical organization from
+physical space:
+
+- `folder` and `system` organize the hierarchy without their own 3D bounds or
+  spatial labels, even when their descendants have geometry.
+- Spatial group kinds describe physical areas, such as halls, rooms, aisles,
+  zones and rack rows. Use the exact kinds advertised by the connected schema
+  (for example, `hall`, `aisle`, `zone` and `row`; use `room` or `rack_row`
+  only if advertised). An empty group with no spatial descendants does not
+  create a placeholder 3D box.
+
+Check `describe_hall` and the connected scene schema before using newer kinds
+such as `folder` and `system` on an older service. Neither group kind nor
+lifecycle determines solver participation.
+
 ## Build and run ordinary scenes
 
 Use `create_hall` for parameterized rooms. For a custom `cooling-scene/v1`
@@ -138,14 +165,6 @@ bindings) and the optional flat V3 **`solverModel`**. These are modeling roles,
 not three new top-level fields. The configuration panel reads V3 component
 parameters; change the graph with an explicit scene patch. Hall draft
 `parameters` and supported `componentParameters` are editable separately.
-
-On services advertising the Wave 11 scene fields, use `groups[].kind`
-(`campus`, `hall`, `plant`, `zone`, `pod`, `row`, `aisle`, or `group`; default
-`group`) and `equipment[].lifecycle` (`installed`, `planned`, or `reserved`;
-default `installed`). These describe spatial hierarchy and planning state, not
-solver participation. Keep names local: `HAC02` under `DH03`, or `R14` under
-its row, not `DH03 HAC02` or `R14 · planned rack`. Use stable, scene-unique
-IDs and `parentId` for ownership; keep status in `lifecycle`.
 
 1. **Show the footprint first.** Aim to commit the campus bay/zone footprint
    and primary plant anchors in the first minute with `create_scene(show=true)`.

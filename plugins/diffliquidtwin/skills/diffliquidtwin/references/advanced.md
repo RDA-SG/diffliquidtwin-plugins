@@ -58,9 +58,14 @@ associations drive geometry. Publish registered bytes for remote images.
 
 Retain job IDs, poll terminal status and explain actual errors. Opening an
 artifact or live selection trend uses the existing analysis surface separately
-from publication. Associate saved content with its real run/entity/time/window
-so the user can revisit evidence. Immutable source snapshots preserve independence
-from source deletion without establishing predictions under changed inputs.
+from publication. Use the shared [naming rules](../SKILL.md#naming-and-group-kinds)
+for authored model, scenario and artifact names or titles: default to concise
+English engineering names unless the user explicitly requests another language
+for them, regardless of the conversation language. Do not repeat `kind`, the
+parent path or `lifecycle` in `name`. Associate saved content with its real
+run/entity/time/window so the user can revisit evidence. Immutable source
+snapshots preserve independence from source deletion without establishing
+predictions under changed inputs.
 
 ## Parameter, control and observation tasks
 
@@ -259,14 +264,14 @@ this does not qualify every coupled model or trajectory gradient.
 
 Follow the [scene authoring workflow](../SKILL.md#build-and-run-ordinary-scenes)
 and the shared [3D geometry rules](../SKILL.md#author-3d-geometry) for ports,
-enclosures, raised floors and routing. On Wave 11-capable services, use
-`groups[].kind` for hierarchy and `equipment[].lifecycle` (`installed`,
-`planned`, `reserved`) for planning state. Name equipment locally (for example,
-`R14`), without parent prefixes or suffixes such as `· planned rack`.
-Neither a group kind, a lifecycle nor a display label
-establishes numerical participation. Read exact associations from the projected
-scene or spatial descriptors and use saved samples for evidence. Use the
-`cooling-scene/v1` document, not the `hall-view/v1` projection, for updates.
+enclosures, raised floors and routing. Follow the shared
+[naming and group-kind rules](../SKILL.md#naming-and-group-kinds): logical
+`folder` and `system` groups organize the hierarchy without adding spatial
+bounds or labels. Use advertised spatial kinds such as `hall`, `aisle`, `zone`
+and `row` for physical areas. Neither a group kind, a lifecycle nor a display
+label establishes numerical participation. Read exact associations from the
+projected scene or spatial descriptors and use saved samples for evidence. For
+updates, use the `cooling-scene/v1` document, not the `hall-view/v1` projection.
 
 Hall coolingSystems supports TCS+HTFW, standalone CHW+CW and hybrid
 TCS+HTFW+MTFW+CW. CHW and MTFW are mutually exclusive. primaryPlantMode is the
