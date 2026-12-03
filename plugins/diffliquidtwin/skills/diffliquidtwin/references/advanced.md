@@ -3,9 +3,9 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-The packaged Plugin **0.5.5** release pairs with Platform **0.13.3** and
-Engine **0.12.4**. Wave 17 guidance applies only where the connected service
-supports it; use its advertised schemas within the same 43-tool catalog
+The packaged Plugin **0.5.6** release pairs with Platform **0.13.4** and
+Engine **0.12.5**. Wave 16 and Wave 17 guidance applies only where the connected
+service supports it; use its advertised schemas within the same 43-tool catalog
 (`API_VERSION = 4`). The release pairing does not identify the deployed service.
 
 ## Simulation scope and physical evidence

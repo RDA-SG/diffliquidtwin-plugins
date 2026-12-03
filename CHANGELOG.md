@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6
+
+- Wave 16 guidance covers staged circuit edits, geometry readiness checks, revision framing with Follow AI, and retrieval of saved Python analysis summaries.
+- Wave 17 guidance covers in-place workspace renaming, safe retries for workspace creation, structured equipment design loads, explicit solver readiness states, and engineering units for result fields. It distinguishes schematic topology explanations from solver-backed artifact publication.
+- Paired release: Platform 0.13.4 and Engine 0.12.5. See [source provenance](SOURCE.md#release-pairing) for the exact tags and commits. Discover supported capabilities on the connected service; installing the plugin does not deploy the backend.
+
 ## 0.5.5
 
 - Default to concise English engineering names in scenes regardless of the conversation language, unless the user explicitly requests another language.

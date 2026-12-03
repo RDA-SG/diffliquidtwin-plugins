@@ -32,8 +32,8 @@ unknown absolute pressure are coverage gaps. Energy evidence and requested
 accuracy qualification appear in configuration details. Missing reports do not
 mean successful checks. Optional qualification can add reference computation;
 trajectory-gradient qualification is separate. Availability follows connected
-capabilities; Plugin **0.5.5** is paired with Platform **0.13.3** and Engine
-**0.12.4**. This pairing does not identify the live service version. When
+capabilities; Plugin **0.5.6** is paired with Platform **0.13.4** and Engine
+**0.12.5**. This pairing does not identify the live service version. When
 persistent settings are absent, the agent can explain which explicitly requested
 one-run workflows remain available.
 

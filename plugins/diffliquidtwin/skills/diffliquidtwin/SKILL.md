@@ -11,8 +11,8 @@ describe_hall for actual capabilities. Installing this thin plugin does not
 upgrade its backend. Read [advanced analysis](references/advanced.md) only for
 Python or differentiable-task workflows; ordinary and safety rules are here.
 
-The packaged Plugin **0.5.5** release pairs with Platform **0.13.3** and
-Engine **0.12.4**. The Wave 17 guidance below applies when the connected
+The packaged Plugin **0.5.6** release pairs with Platform **0.13.4** and
+Engine **0.12.5**. The Wave 16 and Wave 17 guidance below applies when the connected
 service advertises those capabilities. Wave 17 keeps the 43-tool MCP catalog
 (`API_VERSION = 4`) with no new tool names. Neither this guidance nor the
 release pairing identifies the deployed service.
