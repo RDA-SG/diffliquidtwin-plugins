@@ -11,8 +11,11 @@ describe_hall for actual capabilities. Installing this thin plugin does not
 upgrade its backend. Read [advanced analysis](references/advanced.md) only for
 Python or differentiable-task workflows; ordinary and safety rules are here.
 
-Plugin **0.5.5** targets Platform **0.13.3** and Engine **0.12.4**;
-this source pairing does not announce deployment or a `1.0` release.
+The packaged Plugin **0.5.5** release pairs with Platform **0.13.3** and
+Engine **0.12.4**. The Wave 17 guidance below applies when the connected
+service advertises those capabilities. Wave 17 keeps the 43-tool MCP catalog
+(`API_VERSION = 4`) with no new tool names. Neither this guidance nor the
+release pairing identifies the deployed service.
 
 ## Simulation scope and physical evidence
 
@@ -45,7 +48,7 @@ does not certify trajectory-gradient accuracy.
 
 ## Sessions, sources and recovery
 
-Call `open_hall()` first for a new modeling request so the user can see the live
+Call `open_hall` first for a new modeling request so the user can see the live
 workbench before modeling starts. It creates an independent writable experiment
 with `starter='blank'` by default. Pass `starter` only if the user explicitly
 requests a named reference Hall (`schematic`, `vera-rubin-nvl72` or `dsx-v2`);
@@ -57,9 +60,22 @@ with that `sessionId`, not a fresh blank workspace. Login and MCP transport do
 not choose an application session. `list_workspaces` finds retained experiments.
 `workspaceId` opens read-only; `sourceWorkspaceId` copies inputs into a writable
 workspace without historical results. Do not combine `starter` with a session,
-workspace, source workspace or source scene selector. Recover a connection by
-reusing the session; check actual state before retrying a timed-out write or job
-submission.
+workspace, source workspace or source scene selector.
+
+On Wave 17 services, `open_hall(sessionId=..., name="DH01 Cooling")` renames
+that writable workspace in place. Omit `name` to reopen without renaming. A
+rename is a write subject to the Co-Pilot guards below, not a workaround for a
+read-only session or paused AI. If the workspace is still `Untitled experiment`,
+`create_scene` can adopt the scene name as the workspace name (truncated to 80
+characters) without making scene saves depend on the rename. It does not replace
+an existing custom workspace name.
+
+For a new workspace, supply a fresh `clientRequestId` when the schema supports
+it. If the creation response is lost, retry the same creation request with the
+same ID. The service durably reuses the created workspace and issues fresh
+viewer proof instead of creating a duplicate. Use a different ID for a distinct
+creation, and use `sessionId` for ordinary reopening. For other timed-out writes
+or job submissions, read actual state before retrying.
 
 Keep current inputs, displayed immutable results and camera independent. The
 Co-Pilot edit lease is workspace-scoped; the viewer is bound to a session and
@@ -137,8 +153,8 @@ Check `describe_hall` and the connected schemas for support on older backends.
 
 ## Naming and group kinds
 
-For new `name` and `title` values on scenes, groups, equipment, pipes, models,
-scenarios and artifacts, default to concise English engineering identifiers or
+For new `name` and `title` values on workspaces, scenes, groups, equipment,
+pipes, models, scenarios and artifacts, default to concise English engineering
 names (`DH01`, `HAC-03`, `CDU-01`, `Row-02L`), regardless of the conversation
 language. Use another language only if the user explicitly requests it for the
 names. Keep `name` local: do not repeat `kind`, the parent path or `lifecycle`
@@ -146,6 +162,16 @@ in it. For example, use `HAC-03` under `DH01`, not `DH01 HAC-03`, and `R14`,
 not `R14 · planned rack`. Use stable, scene-unique IDs and `parentId` for
 hierarchy; use `equipment[].lifecycle` (`installed`, `planned`, `reserved`;
 default `installed`) for planning state.
+
+Put authored equipment design loads in optional `properties.designLoad`, not in
+`equipment.name`. For example, `{"liquidKW": 80, "airKW": 20, "totalKW": 100}`
+records the design split and total, all in kW. This is design metadata, not a
+load schedule or a computed heat reading. Wave 17 property patches merge by
+key: omitted keys remain unchanged, supplied values replace those keys, and a
+`null` value deletes its key (for example, `{"properties": {"designLoad": null}}`).
+When changing `designLoad`, send the intended object as the value of that key.
+Prose-stuffed equipment names can trigger non-blocking readiness warnings; do not
+rewrite legacy names just to read or inspect an existing scene.
 
 Use `groups[].kind` (default `group`) to distinguish logical organization from
 physical space:
@@ -192,13 +218,14 @@ parameters; change the graph with an explicit scene patch. Hall draft
    for the full document, projected geometry and exact diagnostic IDs, or
    `get_hall(sceneId=..., includeConfiguration=true)` for effective configuration.
    Do not treat slim `create_scene`/`update_scene` receipts as scene documents.
-   Check `solverBound` and reconcile `unmappedEquipmentIds`: enclosures,
-   context and assemblies covered by mapped parts do not need fake bindings.
-   An empty unmapped list before model attachment proves no coverage. Use
-   `configure_scenario(sceneId=..., config=..., validateOnly=true)` to check the
-   executable single-loop slice without saving or solving it. If earlier slices
-   are not yet connected, validate against the intended slice, not a guessed
-   campus-wide configuration.
+   Check [solver readiness](#verify-solver-readiness) and reconcile
+   `unmappedEquipmentIds`: enclosures, context and assemblies covered by mapped
+   parts do not need fake bindings. An empty unmapped list before model
+   attachment proves no coverage.
+   Use `configure_scenario(sceneId=..., config=..., validateOnly=true)` to check
+   the executable single-loop slice without saving or solving it. If earlier
+   slices are not yet connected, validate against the intended slice, not a
+   guessed campus-wide configuration.
 4. **Join the campus and validate again.** Tie completed slices into the campus
    headers and validate the combined model and full scenario. Save the reviewed
    `config` with `configure_scenario(sceneId=..., expectedRevision=..., config=...)`;
@@ -296,6 +323,24 @@ dependent times require correction; do not silently trim events or loosen
 precision. Default conservative support is subject to actual Engine admission.
 Reduced remains frozen and explicit, with different physical assumptions.
 
+### Verify solver readiness
+
+On Wave 17 services, read the current scene's canonical `solverState`:
+
+- `visual_only`: no solver model is bound.
+- `bound_unverified`: a binding exists but preflight readiness is not established.
+- `solver_invalid`: preflight rejected the model. Inspect `solverError` when
+  provided; the draft may still be saved and inspected.
+- `preflight_ready`: the bound model passed preflight for the applicable
+  scenario and Engine contract.
+
+`solverAvailable` is true only for `preflight_ready`. A binding, a successful
+save or even a preflight pass does not prove execution or saved results.
+When `solverState` is absent on an older service, check its actual validation
+and run evidence rather than inferring readiness from `solverBound` or
+`solverModel`. Use the authored scene for geometry inspection and an explicit
+saved run for historical results.
+
 ## Inspect results and physical evidence
 
 get_hall(runId,includeConfiguration=true) returns actual model/solver settings,
@@ -327,6 +372,17 @@ IDs, units and unavailable nulls in query_results. Numerical results do not requ
 geometry. Only actual export associations or explicit physical mappings permit
 3D coloring. Names, positions and matching counts cannot establish a mapping.
 Multiple ports/paths need a declared measurement, not an arbitrary outlet.
+
+Keep canonical SI fields and present engineering units: `solverTemperatureK`
+(K) as °C, `solverPressurePa` (Pa) as kPa with the applicable pressure datum,
+`solverFlowM3S` (m³/s) as L/min, and `solverHeatTransferW` (W) as kW. Wave 17
+uses flow magnitude for its logarithmic color scale and keeps direction
+separate. Present energy using a suitable J, kJ, MJ or GJ scale. Read the
+returned units before converting; the viewer or query may already project them.
+Use the exact passage ID for heat-transfer samples, not authored `designLoad`.
+Unavailable values (including mechanical-reference or unidentifiable pressures)
+remain null, not zero. For historical runs, use the available projected evidence;
+do not assume every newer field is present.
 
 Safety is sampled. A violation may coexist with incomplete coverage. Distinguish
 no limits, no samples, unavailable checks, unknown absolute pressure, evaluated
@@ -378,6 +434,23 @@ Kelvin storage states and bounded slow parameters (64 joint coordinates), plus
 reduced-model estimation. Conservative algebraic junction states and raw energy
 coordinates are rejected. Streaming returns JSON directly; asynchronous batch
 jobs use `get_task_result(jobId)` and have no 3D simulation frames.
+
+## Explain topology and draw circuits
+
+For **Explain object**, **Explain scene**, **Draw circuit** or **List connections**
+on an unsimulated geometry scene without an eligible solver-backed source,
+read the current scene and requested scope. Explain or sketch the topology
+directly in the conversation using actual equipment, ports and pipe endpoints.
+Label the diagram as schematic, show missing or open links, and distinguish
+authored connections from simulated flow direction. Do not invent temperatures,
+flows or other results, call simulation-gated `publish_artifact`, or start a solve
+just to provide the explanation.
+
+For a solver-backed scene or saved run that meets the publication requirements,
+keep publishing fixed circuit artifacts. Bind the artifact to its actual source
+and relevant object or scene scope, and state the relationship to the solver
+model or saved results. A schematic tied to a solver model is still not a
+measured result. A plain image does not create per-node scene links.
 
 ## Present, retain and clean
 

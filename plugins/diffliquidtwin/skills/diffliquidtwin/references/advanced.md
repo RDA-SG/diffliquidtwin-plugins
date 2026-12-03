@@ -3,8 +3,10 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-Plugin **0.5.5** pairs with Platform **0.13.3** and Engine **0.12.4**.
-This source pairing does not identify the deployed service version.
+The packaged Plugin **0.5.5** release pairs with Platform **0.13.3** and
+Engine **0.12.4**. Wave 17 guidance applies only where the connected service
+supports it; use its advertised schemas within the same 43-tool catalog
+(`API_VERSION = 4`). The release pairing does not identify the deployed service.
 
 ## Simulation scope and physical evidence
 
@@ -46,15 +48,24 @@ an immutable saved-run source. Do not pair `sceneId` with `model` or `sourceRunI
 Inspect the actual worker context and APIs;
 ctx exposes model, scene, scenario and output directory. Publish numerical fields
 through ctx.publish and artifacts through ctx.publish_artifact. Both require
-simulation-backed runIds (simulation or solver-backed analysis) or a sceneId with
-solverModel, plus explicit provenance relating content to simulation inputs/load
-schedules, outputs, model diagnostics or derived postprocessing. A visual-only
-scene cannot be an execution source; attach an executable model or select a
-separate supported source. An unused solverModel or unrelated
-runId never authorizes arbitrary external charts/fields. Fields use exact
-entity IDs, sorted seconds, time-major values, explicit units/provenance and null
-for unavailable data; they cannot impersonate builtins. Actual solver/spatial
-associations drive geometry. Publish registered bytes for remote images.
+an eligible solver-backed scene or simulation-backed run, plus explicit
+provenance relating content to simulation inputs/load schedules, outputs,
+model diagnostics or derived postprocessing. For current scene inputs, check
+[canonical `solverState`](../SKILL.md#verify-solver-readiness): on Wave 17,
+only `preflight_ready` implies `solverAvailable`, and it does not imply
+that a run completed. For execution, fix and validate an unready model or
+select a separately supported source; a visual-only scene cannot execute.
+An unused `solverModel` or unrelated `runId` never authorizes arbitrary
+external charts/fields. Fields use exact entity IDs, sorted seconds,
+time-major values, explicit units/provenance and null for unavailable data;
+they cannot impersonate builtins. Actual solver/spatial associations drive
+geometry. Publish registered bytes for remote images.
+
+For unsimulated geometry with no eligible solver-backed source,
+[explain topology and circuits directly](../SKILL.md#explain-topology-and-draw-circuits)
+from actual ports and connections instead of calling simulation-gated
+`publish_artifact` or submitting a Python analysis. Keep fixed, source-bound
+circuit artifacts for eligible solver-backed scenes and runs.
 
 Retain job IDs and poll `list_simulations` to terminal status. A row with
 `kind: "analysis"` and `status: "complete"` includes `analysisSummary` when the
@@ -286,6 +297,15 @@ headers. Use each committed revision's [framing and exact delta](../SKILL.md#pre
 for review and [check geometry readiness](../SKILL.md#verify-geometry-readiness)
 before moving to the next stage.
 
+Use [workspace rename and creation recovery](../SKILL.md#sessions-sources-and-recovery)
+for staged modeling: rename a writable experiment in place with
+`open_hall(sessionId=..., name=...)` under the Co-Pilot guards, and reuse the
+same `clientRequestId` only when retrying that workspace creation. Use
+[structured equipment design loads](../SKILL.md#naming-and-group-kinds):
+`properties.designLoad` records `liquidKW`, `airKW` and `totalKW` in kW, not in
+`equipment.name`. Patch `properties` by key (`null` deletes a key); these
+metadata patches do not declare simulation loads.
+
 Hall coolingSystems supports TCS+HTFW, standalone CHW+CW and hybrid
 TCS+HTFW+MTFW+CW. CHW and MTFW are mutually exclusive. primaryPlantMode is the
 plant authority: prescribed_boundary, dedicated_plant or shared_plant. A shared
@@ -310,6 +330,15 @@ The 2D editor retains paired legs, geometry, parameters and runtime setpoints.
 Published storedEnergyJ/externalHeatW sum represented sensible stores/sources;
 mechanical expansion tanks have empty sums (zero). Gas energy and pressure-volume
 work remain excluded, without an invented tank thermal inventory.
+
+For Wave 17 automatic fields, `solverHeatTransferW` carries solver passage
+heat transfer in watts; present it in kW without changing the stored field or
+substituting equipment design loads. Follow the shared
+[engineering-unit guidance](../SKILL.md#inspect-results-and-physical-evidence)
+for temperature, pressure, signed flow direction and energy. In Python and
+solver inputs use the actual declared SI units; do not reconvert values that
+`query_results` or the viewer already projected. Missing historical fields and
+null samples are not zero duty.
 
 summary.plant stores temperatureC, pressureKpa, dropKpa, flowLpm and heatMW on
 run.times, separately from rack summaries. query_results and viewer
