@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.5
+
+- Default to concise English engineering names in scenes regardless of the conversation language, unless the user explicitly requests another language.
+- Use `folder` for organizational groups and `system` for engineering systems without adding physical geometry or solver participation. Use `showLabels` to control scene-label visibility in the 3D viewport.
+- Paired release: Platform 0.13.3 and Engine 0.12.4. Installing the plugin does not deploy the backend.
+
 ## 0.5.4
 
 - Wave 11 authoring guidance distinguishes spatial groups and equipment lifecycle (`installed`, `planned`, `reserved`) from solver participation. It explains local naming, stable IDs, and process, enclosure, and context roles.

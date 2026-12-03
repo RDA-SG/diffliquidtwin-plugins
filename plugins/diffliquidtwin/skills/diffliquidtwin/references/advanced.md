@@ -3,7 +3,7 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-Plugin **0.5.4** pairs with Platform **0.13.2** and Engine **0.12.4**.
+Plugin **0.5.5** pairs with Platform **0.13.3** and Engine **0.12.4**.
 This source pairing does not identify the deployed service version.
 
 ## Simulation scope and physical evidence
