@@ -56,10 +56,19 @@ entity IDs, sorted seconds, time-major values, explicit units/provenance and nul
 for unavailable data; they cannot impersonate builtins. Actual solver/spatial
 associations drive geometry. Publish registered bytes for remote images.
 
-Retain job IDs, poll terminal status and explain actual errors. Opening an
-artifact or live selection trend uses the existing analysis surface separately
-from publication. Use the shared [naming rules](../SKILL.md#naming-and-group-kinds)
-for authored model, scenario and artifact names or titles: default to concise
+Retain job IDs and poll `list_simulations` to terminal status. A row with
+`kind: "analysis"` and `status: "complete"` includes `analysisSummary` when the
+saved JSON summary is non-empty and serializes to at most 2048 UTF-8 bytes.
+If it is larger, the row omits it and sets `summaryTruncated: true`. Read the
+full saved summary via `get_configuration(runId)` if advertised; on the
+current MCP surface use `get_hall(runId=..., includeConfiguration=true)` and
+read `configuration.analysisSummary`. If no summary is available, report it
+as unavailable. Never raise a synthetic `RuntimeError` to extract data through
+an error message. Explain actual errors without treating them as results.
+
+Opening an artifact or live selection trend is separate from publication.
+Use the shared [naming rules](../SKILL.md#naming-and-group-kinds) for authored
+model, scenario and artifact names or titles: default to concise
 English engineering names unless the user explicitly requests another language
 for them, regardless of the conversation language. Do not repeat `kind`, the
 parent path or `lifecycle` in `name`. Associate saved content with its real
@@ -272,6 +281,10 @@ and `row` for physical areas. Neither a group kind, a lifecycle nor a display
 label establishes numerical participation. Read exact associations from the
 projected scene or spatial descriptors and use saved samples for evidence. For
 updates, use the `cooling-scene/v1` document, not the `hall-view/v1` projection.
+Stage `update_scene` by circuit within each hall, then tie the halls into shared
+headers. Use each committed revision's [framing and exact delta](../SKILL.md#present-retain-and-clean)
+for review and [check geometry readiness](../SKILL.md#verify-geometry-readiness)
+before moving to the next stage.
 
 Hall coolingSystems supports TCS+HTFW, standalone CHW+CW and hybrid
 TCS+HTFW+MTFW+CW. CHW and MTFW are mutually exclusive. primaryPlantMode is the

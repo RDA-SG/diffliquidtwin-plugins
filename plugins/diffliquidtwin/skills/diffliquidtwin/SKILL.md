@@ -122,12 +122,18 @@ the next Run inputs. Reopening a panel does not authorize another computation.
   barriers. Use `auto` to join declared ports around obstacles. Default auto
   layers stay above the ground datum by the routing clearance; use explicit sub-datum
   `layerHeightsM` or sub-datum endpoint ports only for intended below-ground
-  routing. Below a raised deck does not necessarily mean below ground. Inspect
-  resolved geometry and, where available, advisory `geometryWarnings`; a
-  successful save or solve does not establish a collision-free route.
+  routing. Below a raised deck does not necessarily mean below ground.
 
-Check `describe_hall` and the connected schemas before relying on these
-capabilities on an older backend.
+### Verify geometry readiness
+
+After every `create_scene` or `update_scene`, check the receipt's
+`diagnostics.geometryWarningCount`. If it is positive or missing, read
+`get_scene(sceneId).diagnostics.geometryWarnings` before proceeding. Inspect
+resolved geometry and use the Readiness menu, when available, to highlight the
+implicated equipment, pipes or port owners. Resolve or report advisory warnings
+before handing off or running the scene. Missing diagnostics mean unknown, not
+zero; zero warnings, a successful save or a solve do not prove clearance.
+Check `describe_hall` and the connected schemas for support on older backends.
 
 ## Naming and group kinds
 
@@ -169,9 +175,13 @@ parameters; change the graph with an explicit scene patch. Hall draft
 1. **Show the footprint first.** Aim to commit the campus bay/zone footprint
    and primary plant anchors in the first minute with `create_scene(show=true)`.
    Retain `sceneId` and `revision`, not just the panel's displayed name.
-2. **Complete one hall or pod at a time.** Use revision-guarded `update_scene`
-   batches for equipment, attachments and routed supply/return pipes. Declare
-   `equipment[].role` (`process`, `enclosure`, `context`) and `ports[].termination`
+2. **Complete one system or hall at a time.** Use revision-guarded
+   `update_scene` batches for equipment, attachments and routed supply/return
+   pipes. For example, complete a hall's secondary loop before adding its
+   primary tie-in. After each commit, retain its revision, check
+   [geometry readiness](#verify-geometry-readiness), and review
+   [that revision's delta](#present-retain-and-clean) before sending the next
+   batch. Declare `equipment[].role` (`process`, `enclosure`, `context`) and `ports[].termination`
    (`coupled`, `capped`, `drain`, `vent`, `standby`, `external`) intentionally.
    Only unconnected `coupled` ports count as missing links; a termination is
    not a boundary-condition declaration. Geometry uses metres and `rotationY`
@@ -268,6 +278,11 @@ variant. Without a source selector, a run uses the Hall draft and cannot run an
 empty workspace without explicit inputs. Retain `jobId`, poll `get_hall` or
 `list_simulations` to terminal status, and inspect the saved inputs and actual
 execution. A queued job or static admission is not a result.
+
+For completed `analysis` jobs, read the bounded inline `analysisSummary` in
+`list_simulations`. If `summaryTruncated: true`, read the saved configuration
+for that run; see [analysis result retrieval](references/advanced.md#python-execution-and-publication).
+Never use synthetic `RuntimeError` probes to extract data.
 
 If persistent scene settings are absent but run_simulation advertises sceneId/
 config, an explicitly requested one-run experiment may still use them. Explain
@@ -369,10 +384,19 @@ jobs use `get_task_result(jobId)` and have no 3D simulation frames.
 Use `focus_hall` to open a saved scene, or to select exact entities, results,
 metrics, time/window or the existing selection trend. Request camera movement
 explicitly and only for spatial objects. Unmapped numerical channels can plot
-without camera targets; geometry previews have no computed readings. Leave
-**Follow AI** off unless the user opts in. Let the user navigate with Back or
-**◀ Rev 1..N ▶**: the stepper selects surviving changed entities from available
-activity, not an old document, and does not undo edits.
+without camera targets; geometry previews have no computed readings. Respect
+the user's **Follow AI** setting. When supported and enabled, it can frame the
+current `update_scene` revision from `activityDelta.focusBounds`: two XYZ
+corners (minimum and maximum) enclosing added or updated equipment and pipes,
+even if IDs are truncated. The delta includes exact `addedIds`, `updatedIds`
+and `removedIds` for up to 256 total changes if every changed ID is at most 96
+characters. If `idsTruncated: true`, use `focusBounds` for framing and reread
+`get_scene` for current entity IDs; the receipt is not an exact change list.
+If `focusBounds` is null, use only spatial targets from that revision's exact
+added or updated IDs; without any, leave the camera alone rather than reusing
+an older delta.
+Let the user navigate with Back or **◀ Rev 1..N ▶**: the stepper selects
+surviving changed entities, not an old document, and does not undo edits.
 
 Inline is a bounded-height host card; use concise updates and avoid unnecessary
 camera changes while the user inspects. Fullscreen, when supported by the host,
