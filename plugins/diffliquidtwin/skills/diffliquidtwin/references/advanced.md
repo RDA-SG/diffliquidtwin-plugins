@@ -6,7 +6,9 @@ Discover current schemas and actual applicability; this is not a tool catalog.
 The packaged Plugin **0.5.6** release pairs with Platform **0.13.4** and
 Engine **0.12.5**. Wave 16 and Wave 17 guidance applies only where the connected
 service supports it; use its advertised schemas within the same 43-tool catalog
-(`API_VERSION = 4`). The release pairing does not identify the deployed service.
+(`API_VERSION = 4`). Confirm connected-service support for the Wave 18 modeling
+and sampling guidance as well. The release pairing does not identify the
+deployed service.
 
 ## Simulation scope and physical evidence
 
@@ -322,14 +324,14 @@ command/T_chw_set and PICV opening (canonical u); fan/command/opening bounds
 are [0,1]. Read actual constructor/schema fields; do not substitute volumetric
 air flow or UA_coil for the Engine's mass-flow and UA contract.
 
-solverExport on cooling-scene/v1 supports four-port HX/CDU and chiller,
-two-port CRAH/tower, and a one-port expansion_tank mechanical reference with
-boundaryConditions=[]. Export preserves exact port node identities, primary
-fluid assignments, paired passage couplings and explicit conservative geometry.
-The 2D editor retains paired legs, geometry, parameters and runtime setpoints.
-Published storedEnergyJ/externalHeatW sum represented sensible stores/sources;
-mechanical expansion tanks have empty sums (zero). Gas energy and pressure-volume
-work remain excluded, without an invented tank thermal inventory.
+`solverExport` on `cooling-scene/v1` supports four-port HX/CDU and chiller,
+two-port CRAH/tower, and one-port `expansion_tank`. Export preserves exact port
+node identities, primary fluid assignments, paired passage couplings and
+conservative geometry. The 2D editor retains paired legs, geometry, parameters
+and runtime setpoints. Published `storedEnergyJ`/`externalHeatW` sum represented
+sensible stores/sources; mechanical expansion tanks have empty sums (zero).
+Gas energy and pressure-volume work remain excluded, without an invented tank
+thermal inventory.
 
 For Wave 17 automatic fields, `solverHeatTransferW` carries solver passage
 heat transfer in watts; present it in kW without changing the stored field or
@@ -357,6 +359,46 @@ the instantaneous Engine balance defect remains a separate certificate.
 All geometry and plant ratings are illustrative unless a declared physical
 source replaces them. Static admission and saved samples do not certify
 OEM operation, continuous safety, spatial accuracy or trajectory gradients.
+
+### Check pressure boundaries and pipe geometry
+
+Follow the [shared solver input rules](../SKILL.md#solver-inputs-for-sealed-and-open-circuits).
+For example, connect a hall's `expansion_tank` from `mechanical-ref` (`0 Pa`)
+to `secondary-return` (unfixed liquid pressure). A thermally coupled primary
+circuit can have its own separate pressure authority.
+
+For an open circuit, add a `kind: "temperature"` boundary in kelvin at the
+same `target` as each inflow-capable `kind: "pressure"` boundary. Engine
+`preflight_model` reports unprescribed fixed-pressure liquid nodes in
+`pressureReferences.unprescribedTemperatureNodes`. It rejects strictly inward
+reservoirs without a temperature when all incident passages are forward-only
+quasi-static pump inlets. Other nodes can be listed without static rejection;
+a preflight pass does not permit inflow without a prescribed temperature.
+
+For `Pipe`, keep the bore and length authoritative. When retaining generated
+geometry, Engine checks any supplied `flow_area_m2`, `volume_m3` and `length_m`
+with `rel_tol=1e-6` and zero absolute tolerance. Remove stale derived fields or
+regenerate the geometry after a dimension change; do not adjust the physical
+dimensions to match old metadata.
+
+### Sample a generic campus scene
+
+For halls sharing campus headers, set `recordIntervalS` in the complete generic
+scene `config` passed to `configure_scenario` or `run_simulation`. Use a positive
+finite interval, or supply explicit `timesS` instead. If neither is supplied,
+recording defaults to `dt`. Interval-based recording starts at zero and includes
+the final time even when it falls between intervals. The saved config uses
+canonical `timesS`; remove that field before switching back to `recordIntervalS`.
+
+For example, with `duration: 3600`, `dt: 2` and `recordIntervalS: 30`, a campus
+run records 121 samples before any added qualification times. At 20,000 output
+columns that's 2,420,000 cells, versus 36,020,000 when recording every step.
+Budget **total samples × output columns** below `MAX_FIELD_CELLS = 8_000_000`,
+including final and qualification times, automatic fields, generated passages,
+and custom observations. Null cells still count. Leave headroom for additional
+halls and observations. Use `validateOnly` on the combined scenario and increase
+the interval or choose sparser explicit times if needed; keep `dt` suited to the
+physics and keep the samples required for the study.
 
 ## Conservative and reduced estimation boundaries
 

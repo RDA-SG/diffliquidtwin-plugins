@@ -8,12 +8,14 @@ description: Build liquid-cooling scenes, run supported simulations, and inspect
 Use the connected service for modeling, simulation and saved-result exploration.
 Platform supplies tools/UI/storage; Engine supplies physics. Read tools/list and
 describe_hall for actual capabilities. Installing this thin plugin does not
-upgrade its backend. Read [advanced analysis](references/advanced.md) only for
-Python or differentiable-task workflows; ordinary and safety rules are here.
+upgrade its backend. This guide covers ordinary modeling and safety; see the
+[advanced reference](references/advanced.md) for detailed co-modeling checks,
+Python analysis and differentiable tasks.
 
 The packaged Plugin **0.5.6** release pairs with Platform **0.13.4** and
-Engine **0.12.5**. The Wave 16 and Wave 17 guidance below applies when the connected
-service advertises those capabilities. Wave 17 keeps the 43-tool MCP catalog
+Engine **0.12.5**. Use the Wave 18 modeling and sampling guidance below only
+where the connected service supports it. Wave 16 and Wave 17 guidance likewise
+depends on service capabilities. Wave 17 keeps the 43-tool MCP catalog
 (`API_VERSION = 4`) with no new tool names. Neither this guidance nor the
 release pairing identifies the deployed service.
 
@@ -242,13 +244,11 @@ primary_fluid and explicit thermal_geometry. Keep `nodes`, `components`,
 For an HX, an unassigned primary companion can inherit the secondary's spatial
 owner. If the primary explicitly maps to another object, do not count it in the
 secondary object's `solverEdgeIds`. Use the exact solver passage ID to inspect
-its results. A tank liquid port creates a 0 Pa mechanical reference and
-permits solverExport.boundaryConditions=[]. Conservative transport is the
-default where admitted. Exported pipe inner bores and routed lengths may supply
-pipe inventory with source.basis=3d-instance-geometry. Chillers, HX/CDUs, towers,
-CRAH coils and cold plates need explicit thermal_geometry or a user-selected
-reference equipment assumption with recorded provenance; their 3D bounding boxes
-cannot establish internal liquid/metal stores. Missing declarations reject
+its results. Follow the [solver input rules](#solver-inputs-for-sealed-and-open-circuits)
+for pressure boundaries and pipes. Conservative transport is the default where
+admitted. Chillers, HX/CDUs, towers, CRAH coils and cold plates need explicit
+`thermal_geometry` or a user-selected reference equipment assumption with recorded
+provenance; their 3D bounding boxes cannot establish internal liquid/metal stores. Missing declarations reject
 conservative admission; reduced physics requires an explicit user choice.
 Reference assumptions remain engineering idealizations, without OEM calibration.
 Reference equipment may remain visual-only.
@@ -317,11 +317,36 @@ that it does not save settings. Never replace a save-only request with a run or
 send guessed fields to an older service.
 
 Discover warmupSeconds, canonical initialState, SI boundary/actuator events,
-controllers, observations, explicit timesS and optional meshQualification from
-the connected schema. Changing dt preserves explicit output times. Invalid
-dependent times require correction; do not silently trim events or loosen
-precision. Default conservative support is subject to actual Engine admission.
-Reduced remains frozen and explicit, with different physical assumptions.
+controllers, observations and optional meshQualification from the connected
+schema. For a generic multi-hall campus scene, choose either `config.recordIntervalS`
+(saved-sample cadence in seconds, independent of integration `dt`) or explicit
+`config.timesS`, never both. Changing `dt` preserves explicit output times.
+Leave headroom below `MAX_FIELD_CELLS = 8_000_000` for the combined scene; see
+[campus sampling](references/advanced.md#sample-a-generic-campus-scene) for the
+budget and an example. Correct invalid dependent times rather than trimming events
+or loosening precision. Conservative support is subject to Engine admission;
+reduced remains frozen and explicit, with different physical assumptions.
+
+### Solver inputs for sealed and open circuits
+
+- **Sealed secondary (TCS) loop:** Use one `expansion_tank` per sealed hydraulic
+  circuit. In a flat model, connect it from a dedicated `0 Pa` mechanical-only
+  reference node to an unfixed liquid node. The gas cushion sets liquid pressure;
+  do not add a fixed liquid pressure datum anywhere in that circuit. The
+  mechanical reference is not a reservoir and has no liquid temperature.
+  With one-port `solverExport`, the exporter creates the reference for you;
+  use `boundaryConditions: []` if the model has no other boundaries to declare.
+- **Open fixed-pressure boundary:** Prescribe `temperature` in kelvin at every
+  fixed-pressure liquid node that can feed the network, including on flow
+  reversal. An initial temperature is not a boundary condition. Use
+  `preflight_model` diagnostics to distinguish a missing declaration from
+  a valid outflow-only boundary; see [boundary checks](references/advanced.md#check-pressure-boundaries-and-pipe-geometry).
+- **Conservative `Pipe`:** Supply the inner `diameter` and `length` (and
+  `outlet_diameter` for a taper), or the inner bore and routed length through
+  scene export. Model preparation derives area and liquid volume automatically;
+  omit redundant `flow_area_m2` and `volume_m3` in `thermal_geometry`. If supplied,
+  Engine checks them against the `Pipe` dimensions (`rel_tol=1e-6`).
+  This does not waive inventory declarations for other equipment.
 
 ### Verify solver readiness
 
