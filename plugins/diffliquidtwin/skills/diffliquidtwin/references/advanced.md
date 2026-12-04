@@ -360,6 +360,19 @@ All geometry and plant ratings are illustrative unless a declared physical
 source replaces them. Static admission and saved samples do not certify
 OEM operation, continuous safety, spatial accuracy or trajectory gradients.
 
+### Check part coverage
+
+Use [`role: 'process'` and `parentId`](../SKILL.md#author-3d-geometry) for
+modeled parts of a skid, CDU or facility assembly. `parentId` records ownership;
+it does not create a solver binding. On Platform builds with `df99934`, the
+projection preserves the authored `role` and reports `coverageReason: 'modeled'`
+for solver-bound hardware. An assembly can be covered through its mapped parts
+without a redundant binding. Reserve `role: 'context'` for unmodeled spatial
+references, which report `coverageReason: 'unmodeled_context'`. A legacy bound
+item may retain `role: 'context'` while reporting `modeled` instead.
+Read the projected coverage and exact bindings rather than inferring either
+from the role or hierarchy.
+
 ### Check pressure boundaries and pipe geometry
 
 Follow the [shared solver input rules](../SKILL.md#solver-inputs-for-sealed-and-open-circuits).
@@ -380,6 +393,23 @@ geometry, Engine checks any supplied `flow_area_m2`, `volume_m3` and `length_m`
 with `rel_tol=1e-6` and zero absolute tolerance. Remove stale derived fields or
 regenerate the geometry after a dimension change; do not adjust the physical
 dimensions to match old metadata.
+
+### Resolve initial fluid temperature
+
+On Engine builds with `6093fa7`, `Pipe` and `Tank` resolve each initial fluid
+temperature in this order (kelvin):
+
+1. An explicit cell state in `component_states` (a per-CV override).
+2. An explicit `Pipe.T_fluid_init` or `Tank.T_init` component parameter. An
+   explicit `298.15 K` is a value, not an omission. Omitted or `None` skips
+   this step.
+3. The arithmetic mean of the declared `start` and `end` node temperatures,
+   but only when both are declared via `fixed_T`, nodal `T_init`, or node `'T'`.
+   A solver-filled node default is not a declaration.
+4. `298.15 K` if either endpoint declaration is missing.
+
+`T_wall_init`, `T_ext`, `T_amb` and `T_primary_in` remain independent. Fluid
+initialization does not substitute for a prescribed inflow temperature.
 
 ### Sample a generic campus scene
 

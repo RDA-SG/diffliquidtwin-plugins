@@ -122,10 +122,12 @@ the next Run inputs. Reopening a panel does not authorize another computation.
 - **Roles.** Reserve `role="enclosure"` for architecture such as shells, floors,
   partitions and aisle containment (for example, `raised_floor`, `hac_frame`,
   `hac_panel`), never for equipment skids. Use `process` for process equipment
-  and `context` for passive services and instruments (for example,
-  `floor_drain`, `air_duct`, `cable_tray`, `bms_panel`). The service infers
-  roles for known kinds only when the item is unported, unbound and has no
-  explicit role. Do not add fake solver bindings to passive geometry.
+  and `context` only for unmodeled spatial references (for example, a visual-only
+  `cable_tray`). Author modeled skid, CDU and facility sub-equipment with
+  `role: 'process'` and `parentId` pointing to its owning assembly. The service
+  infers roles for known kinds only when the item is unported, unbound and has
+  no explicit role. Authored roles are preserved; check `coverageReason`
+  separately. See [part coverage](references/advanced.md#check-part-coverage).
 - **Datum and floors.** Use world `y = 0` as the ground datum. Ground-seated
   equipment should have `bounds.min.y >= 0` (for a centered body, set
   `center.y` to half its height). Treat a raised floor as a separate elevated
@@ -221,9 +223,9 @@ parameters; change the graph with an explicit scene patch. Hall draft
    `get_hall(sceneId=..., includeConfiguration=true)` for effective configuration.
    Do not treat slim `create_scene`/`update_scene` receipts as scene documents.
    Check [solver readiness](#verify-solver-readiness) and reconcile
-   `unmappedEquipmentIds`: enclosures, context and assemblies covered by mapped
-   parts do not need fake bindings. An empty unmapped list before model
-   attachment proves no coverage.
+   `unmappedEquipmentIds`: enclosures, unmodeled context and assemblies covered
+   by mapped parts do not need fake bindings. An empty unmapped list before
+   model attachment proves no coverage.
    Use `configure_scenario(sceneId=..., config=..., validateOnly=true)` to check
    the executable single-loop slice without saving or solving it. If earlier
    slices are not yet connected, validate against the intended slice, not a
@@ -347,6 +349,12 @@ reduced remains frozen and explicit, with different physical assumptions.
   omit redundant `flow_area_m2` and `volume_m3` in `thermal_geometry`. If supplied,
   Engine checks them against the `Pipe` dimensions (`rel_tol=1e-6`).
   This does not waive inventory declarations for other equipment.
+- **Initial fluid temperature:** For `Pipe` and `Tank`, omit `T_fluid_init` or
+  `T_init`, respectively, to inherit the mean of both declared endpoint node
+  temperatures. With either declaration missing, the fallback is `298.15 K`.
+  An explicit `298.15 K` opts out of inheritance; an explicit cell state takes
+  precedence. See [initialization precedence](references/advanced.md#resolve-initial-fluid-temperature)
+  for omitted values and independent temperatures.
 
 ### Verify solver readiness
 
