@@ -2,14 +2,14 @@
 
 Build cooling models, run simulations and Python analyses, and explore results in linked 3D views and charts with the Red Dot AI hosted service.
 
-## Version 0.5.6
+## Version 0.5.7
 
 Guidance now covers supported ordinary composed-scene simulations, saved
 settings/revisions, explicit current versus historical inputs, numerical/spatial
 mapping and truthful safety/energy/accuracy evidence. Advanced Python/task usage
 is available separately, including all six task tools and the synchronous versus
-asynchronous assimilation modes. Plugin **0.5.6** is paired with Platform
-**0.13.4** and Engine **0.12.5**. Guidance also distinguishes spatial hierarchy
+asynchronous assimilation modes. Plugin **0.5.7** is paired with Platform
+**0.13.6** and Engine **0.12.6**. Guidance also distinguishes spatial hierarchy
 and equipment lifecycle from solver participation and explains how to place
 and route services between equipment ports in 3D. The co-modeling workflow starts with a blank
 workbench, then builds and validates one hall or pod at a time before joining

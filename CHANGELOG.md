@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.7
+
+- Wave 18 guidance covers sealed-loop `expansion_tank` and open pressure-boundary solver inputs, conservative `Pipe` bore/length geometry, and generic campus `recordIntervalS` sampling under `MAX_FIELD_CELLS = 8_000_000`.
+- Clarifies `role: 'process'` + `parentId` part-coverage modeling versus `unmodeled_context` reference geometry, and documents explicit-versus-omitted `Pipe`/`Tank` initial fluid temperature inheritance.
+- Paired release: Platform 0.13.6 and Engine 0.12.6. See [source provenance](SOURCE.md#release-pairing) for the exact tags and commits. Discover supported capabilities on the connected service; installing the plugin does not deploy the backend.
+
 ## 0.5.6
 
 - Wave 16 guidance covers staged circuit edits, geometry readiness checks, revision framing with Follow AI, and retrieval of saved Python analysis summaries.
