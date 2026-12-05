@@ -5,10 +5,11 @@ Discover current schemas and actual applicability; this is not a tool catalog.
 
 The packaged Plugin **0.5.7** release pairs with Platform **0.13.6** and
 Engine **0.12.6**. Wave 16 and Wave 17 guidance applies only where the connected
-service supports it; use its advertised schemas within the same 43-tool catalog
-(`API_VERSION = 4`). Confirm connected-service support for the Wave 18 modeling
-and sampling guidance as well. The release pairing does not identify the
-deployed service.
+service supports it. Confirm connected-service support for the Wave 18 modeling
+and sampling guidance as well. The reference service retains the 43-tool MCP
+catalog (`API_VERSION = 4`); the accepted-state bridge is a Python method, not
+an MCP tool. The release pairing and catalog size do not identify the deployed
+capabilities.
 
 ## Simulation scope and physical evidence
 
@@ -51,9 +52,11 @@ Inspect the actual worker context and APIs;
 ctx exposes model, scene, scenario and output directory. Publish numerical fields
 through ctx.publish and artifacts through ctx.publish_artifact. Both require
 an eligible solver-backed scene or simulation-backed run, plus explicit
-provenance relating content to simulation inputs/load schedules, outputs,
-model diagnostics or derived postprocessing. For current scene inputs, check
-[canonical `solverState`](../SKILL.md#verify-solver-readiness): on Wave 17,
+[`simulationSource` provenance](#publication-provenance). Never catch or swallow
+`ValueError` from `ctx.publish`, `ctx.publish_solver_state` or
+`ctx.publish_artifact`. Let it propagate so the job fails visibly; fix the input
+or provenance instead of reporting partial output as success. For current scene
+inputs, check [canonical `solverState`](../SKILL.md#verify-solver-readiness): on Wave 17,
 only `preflight_ready` implies `solverAvailable`, and it does not imply
 that a run completed. For execution, fix and validate an unready model or
 select a separately supported source; a visual-only scene cannot execute.
@@ -88,6 +91,99 @@ parent path or `lifecycle` in `name`. Associate saved content with its real
 run/entity/time/window so the user can revisit evidence. Immutable source
 snapshots preserve independence from source deletion without establishing
 predictions under changed inputs.
+
+### Publish accepted solver states
+
+Before submitting Python to a remote backend, call `describe_hall`. Confirm
+`corePythonAPIs.analysisContext.methods` advertises the signature below and
+check `reservedResultFieldIds` for the canonical IDs. If either is missing,
+report that bridge support is unconfirmed; do not substitute handwritten
+fields under reserved IDs.
+
+```text
+publish_solver_state(solver, state, *, time=0., times=None, heat_inputs=None, thermal_boundary_inputs=None, conservative_scope=None)
+```
+
+Use Engine `solve_conservative_steady` plus canonical publication for a steady
+operating point, a specified worst-case condition, or a design envelope sampled
+at chosen operating points. For a conservative model prepared for the intended
+fixed inputs, the body of a `run_analysis` job can be as short as:
+
+```python
+from solvers.conservative_steady import solve_conservative_steady
+
+topology = ctx.topology()
+state = solve_conservative_steady(topology)
+ctx.publish_solver_state(topology, state)
+```
+
+A series of steady points is not a transient trajectory. Use `run_simulation`
+with explicit scenario schedules for load steps, trips, recovery and other
+time-dependent behavior. For custom transient Python, `ctx.simulator()` builds
+the shared `TransientSimulator` using saved solver settings and validated
+overrides; execute it explicitly and supply the applicable loads, controls and
+events. Neither constructing the simulator nor publishing a state runs a solve.
+
+- Pass an Engine `Topology` or `TransientSimulator` with an accepted Engine state
+  dict (with `node_pressures`, `node_temperatures`, `component_flows` and optional
+  `component_states`) or a conservative steady tuple
+  `(P, Q, T, component_states, certificate)` with `certificate["converged"] is True`.
+  Supply the topology and controls at the sampled state. Publication neither
+  solves nor modifies supplied states; saved values are detached from AD.
+- For disjoint partitions of the current model, pass parallel lists of solvers
+  and states. Node and component IDs cannot overlap between partitions. Supply
+  `time` for a single sample; `times` replaces it and requires one state per
+  sample for each partition. Sample seconds must be finite, strictly increasing
+  and within `[0, duration]`. `heat_inputs` and `thermal_boundary_inputs` are
+  shared defaults or per-partition lists; state-local inputs take precedence.
+- `ctx.publish` and `publish_result_fields` reject built-in metric IDs and the
+  six automatic IDs advertised by `reservedResultFieldIds`:
+
+  | Field | Unit | Meaning |
+  | --- | --- | --- |
+  | `solverTemperatureK` | K | Liquid node temperatures and passage means of the two port nodes |
+  | `solverPressurePa` | Pa | Absolute liquid pressure; null for mechanical or floating references |
+  | `solverFlowM3S` | m³/s | Signed component volume flow |
+  | `storedEnergyJ` | J | Represented sensible-energy stores |
+  | `externalHeatW` | W | Represented external heat sources |
+  | `solverHeatTransferW` | W | Signed heat transfer for applicable equipment |
+
+  The last three require conservative transport and component states. The
+  energy and external heat fields exclude expansion-tank gas energy and
+  pressure–volume work. By default, `externalHeatW` is published only when
+  the partition union covers the full model. Pass `conservative_scope` to
+  limit it to explicit component IDs within the published partitions, including
+  for a partial solve.
+- Publication binds scene `solverEntities` and records a `managedExecutions`
+  report with `kind` (`steady` if all samples are certified steady tuples,
+  otherwise `custom`), `sampleTimesS`, `partitions` and `externalHeatScope`.
+  Canonical fields use `simulationSource.kind='numerical_output'` and reference
+  `/results/managedExecutions/{i}/report`. Read back the actual run to identify
+  the recorded report index; do not assume it is zero.
+
+### Publication provenance
+
+For fields and artifacts, `simulationSource` is
+`{kind, references, description}`. All references must resolve as JSON pointers
+on one solver-backed anchor. Include at least one reference under a primary
+root; other references may use only the roots listed for that kind.
+
+| `kind` | Primary roots (at least one) | Auxiliary roots |
+| --- | --- | --- |
+| `simulation_input` | `/model`, `/scenario` | None beyond the primary roots |
+| `load_schedule` | `/scenario` | `/model` |
+| `model_diagnostic` | `/model` | `/scenario` |
+| `numerical_output` | `/results` | `/model`, `/scenario` |
+| `postprocessing` | `/results` | `/model`, `/scenario` |
+
+Use pointers below the roots, such as `/model/network/edges` for a model
+inventory, `/scenario/loadInputs` for a load schedule, or
+`/results/publishedFields/<escaped-field-id>` for a derived summary. Escape `~`
+as `~0` and `/` as `~1` in pointer tokens. A present null leaf resolves; an empty
+`/results/managedExecutions` is rejected. Reference a managed report only after
+its execution has been recorded. `description` must explain how the evidence
+derives the content; free-text `provenance` alone is not sufficient. The caller
+is responsible for numerical correctness.
 
 ## Parameter, control and observation tasks
 

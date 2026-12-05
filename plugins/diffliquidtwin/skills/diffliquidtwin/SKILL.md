@@ -15,9 +15,10 @@ Python analysis and differentiable tasks.
 The packaged Plugin **0.5.7** release pairs with Platform **0.13.6** and
 Engine **0.12.6**. Use the Wave 18 modeling and sampling guidance below only
 where the connected service supports it. Wave 16 and Wave 17 guidance likewise
-depends on service capabilities. Wave 17 keeps the 43-tool MCP catalog
-(`API_VERSION = 4`) with no new tool names. Neither this guidance nor the
-release pairing identifies the deployed service.
+depends on service capabilities. The accepted-state publication bridge is a
+Python method, not a new MCP tool: the reference catalog remains at 43 tools
+(`API_VERSION = 4`). Neither the catalog count nor the release pairing proves
+that a remote backend supports the bridge.
 
 ## Simulation scope and physical evidence
 
@@ -28,7 +29,11 @@ scene, an explicit executable model or a simulation-backed `sourceRunId`.
 `publish_result_fields` and `publish_artifact` require
 both a simulation/solver-backed anchor and an explicit simulation-derived
 content relationship; an unrelated run ID or unused solver model is insufficient.
-Simulation input/load-schedule charts and saved-run postprocessing remain valid.
+Simulation input/load-schedule charts and saved-run postprocessing remain valid
+when their `simulationSource` matches the [provenance rules](references/advanced.md#publication-provenance).
+Never catch or swallow `ValueError` from `ctx.publish`,
+`ctx.publish_solver_state` or `ctx.publish_artifact`; let the job report the
+validation failure.
 
 Conservative equipment admission requires declared liquid/metal inventory or an
 explicitly selected reference equipment assumption with recorded provenance.
@@ -292,7 +297,24 @@ Use `validateOnly=true` to check a candidate without editing the draft. Invalid
 bindings leave the draft unchanged. Hybrid liquid+air and standalone air
 allocations conserve total IT power; do not manually add a second air copy.
 
-For ordinary simulation, prefer JSON configuration over Python analysis.
+### Choose steady-state or transient execution
+
+For steady-state, worst-case operating-point or envelope design checks, use
+Engine `solve_conservative_steady` inside `run_analysis` and publish the accepted
+state with `ctx.publish_solver_state`. Before submitting code that calls this
+bridge, check `describe_hall` on the connected backend for the method under
+`corePythonAPIs.analysisContext.methods` and the reserved IDs under
+`reservedResultFieldIds`. If the method or reserved IDs are not advertised,
+report that bridge support is unconfirmed; do not write those IDs with
+`ctx.publish` or `publish_result_fields`. See
+[accepted solver states](references/advanced.md#publish-accepted-solver-states)
+for the signature, fields and coverage rules. A steady envelope checks the
+chosen operating points, not transient peaks or continuous-time safety.
+
+For dynamic events (for example, a load step, pump trip or recovery), use
+transient `run_simulation` with the scenario's schedules. Prefer JSON
+configuration for ordinary simulation; use `ctx.simulator()` inside
+`run_analysis` when custom Python needs to drive the transient solve explicitly.
 For an existing scene, read `get_scene(sceneId)` for its saved scenario,
 numerical association and revision before stage 4. Validate a complete config
 against the advertised ordinary schema. Validation checks static admission
@@ -408,9 +430,10 @@ Multiple ports/paths need a declared measurement, not an arbitrary outlet.
 
 Keep canonical SI fields and present engineering units: `solverTemperatureK`
 (K) as °C, `solverPressurePa` (Pa) as kPa with the applicable pressure datum,
-`solverFlowM3S` (m³/s) as L/min, and `solverHeatTransferW` (W) as kW. Wave 17
-uses flow magnitude for its logarithmic color scale and keeps direction
-separate. Present energy using a suitable J, kJ, MJ or GJ scale. Read the
+`solverFlowM3S` (m³/s) as L/min, and `externalHeatW` and
+`solverHeatTransferW` (W) as kW when appropriate. Wave 17 uses flow magnitude
+for its logarithmic color scale and keeps direction separate. Present
+`storedEnergyJ` (J) using a suitable J, kJ, MJ or GJ scale. Read the
 returned units before converting; the viewer or query may already project them.
 Use the exact passage ID for heat-transfer samples, not authored `designLoad`.
 Unavailable values (including mechanical-reference or unidentifiable pressures)
