@@ -11,7 +11,13 @@ The marketplace points to `plugins/diffliquidtwin`; that directory contains the
 client package. Its manifest references the remote HTTP `.mcp.json`. Use native
 connection discovery/sign-in; avoid registering the same URL twice. Installing
 alone grants no service access: sign in with an authorized account. Ask Codex
-to open Cooling Lab to show the native panel.
+to open Cooling Lab, then check that the native panel shows the experiment.
+The named tools can still work if the host cannot mount a panel.
+
+For Claude custom connectors and Antigravity IDE, use the host's native remote
+connector settings if available. There is no separate plugin package here.
+Follow the [native host setup and verification matrix](../../HARNESS_DEVELOPMENT.md#native-host-setup-and-verification)
+to check OAuth, tool discovery and MCP App panel attach separately.
 
 ## Prepare, run and inspect
 
@@ -24,8 +30,12 @@ Current inputs and displayed results are independent. **Run simulation** execute
 saved current inputs; **Run displayed inputs** explicitly repeats historical
 inputs. Configuration shows the source and effective timing. Limited timing
 edits preserve explicit sampling/events; out-of-range dependent times require
-correction. Numerical channels can be queried/plotted without geometry. Coloring
-requires an actual export or explicit mapping.
+correction. `recordIntervalS` controls saved sample spacing independently of
+integration `dt`. In composed scenes choose it or explicit `timesS`, not both;
+for Hall inputs use a multiple of `dt`. Numerical channels can be queried or
+plotted without geometry. Coloring requires an actual export or explicit mapping.
+Use `focus_hall` with `colorScale` for a comparable legend and `filters.systems`
+for circuit visibility; neither changes saved values.
 
 Safety warnings concern sampled checks and declared limits. Missing limits and
 unknown absolute pressure are coverage gaps. Energy evidence and requested
@@ -36,6 +46,15 @@ capabilities; Plugin **0.5.7** is paired with Platform **0.13.6** and Engine
 **0.12.6**. This pairing does not identify the live service version. When
 persistent settings are absent, the agent can explain which explicitly requested
 one-run workflows remain available.
+
+The finalized Platform contract has 43 tools (`API_VERSION = 4`) and
+orientation in `InitializeResult.instructions`. The single Hall App resource is
+`ui://diffliquidtwin/hall/{version}/{digest}`; the host discovers its current URI.
+Ask the agent to check `describe_hall(section="readProjections")` on the actual
+service before using [bounded reads and compact receipts](skills/diffliquidtwin/references/advanced.md#bounded-mcp-reads-and-compact-receipts).
+Use `get_artifact` to read content after publication. `list_simulations` inlines
+analysis summaries up to 2,048 UTF-8 bytes; for the full saved summary use
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
 
 ## Simulation scope and physical evidence
 
@@ -48,11 +67,20 @@ geometry or derivative evidence must remain visible before interpreting results.
 
 The service advertises protected-resource metadata, authorization discovery,
 PKCE S256 and supported client registration. The host manages its own callback
-and client identity; the plugin fixes neither. The access-token audience must
-identify the full MCP resource URL. The service checks signature, issuer,
-expiration, subject, audience and revocation with the configured provider;
-provider outages fail access checks. Never put secrets/tokens in plugin files,
-conversations, HTML or tool arguments. No static-token or local bypass is shipped.
+and client identity; the plugin fixes neither. The protected-resource metadata
+advertises the canonical HTTPS `/mcp` endpoint (for example,
+`https://service.example.com/mcp`, with issuer `https://id.example.com`). The host
+uses that URL as the OAuth `resource`. The access-token audience defaults to
+this same URL. If the issuer maps it to a dedicated audience, operators can set
+`DLT_OIDC_AUDIENCE` to that value. There is no fallback to the URL when the
+override is set, and an empty or whitespace-only value fails startup. The
+override does not change the advertised resource.
+
+The service verifies signature, issuer, expiration, subject, audience and
+revocation with the configured provider; provider outages fail access checks.
+Keep credentials out of plugin files, conversations and model tool arguments.
+Viewer attach tokens belong only in the App-private channel, never in model
+content or logs. No static-token or local bypass is shipped.
 
 ## Restore an experiment
 

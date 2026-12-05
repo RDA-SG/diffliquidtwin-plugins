@@ -1,6 +1,9 @@
 # Connecting another harness to DiffLiquidTwin
 
-This guide is for agents implementing a Claude or other harness package. Reuse the existing remote MCP service, tool contracts and MCP App frontend. This repository currently provides a Codex package; it does not include a tested Claude implementation.
+Use the existing remote MCP service, tool contracts and MCP App frontend when
+connecting Codex, Claude custom connectors or Antigravity IDE. This repository
+ships only a Codex package. The other host paths below are setup and verification
+guidance, not claims of native OAuth or panel compatibility.
 
 ## Repository boundaries
 
@@ -10,7 +13,20 @@ This guide is for agents implementing a Claude or other harness package. Reuse t
 
 ## Connection and OAuth
 
-The hosted endpoint is `https://diffliquidtwin-mcp.demo.rda.ai/mcp`, using Streamable HTTP. Private deployments supply their own endpoint.
+Use the service's Streamable HTTP URL. The included Codex manifest supplies its
+hosted endpoint; for a private deployment, a generic example is
+`https://service.example.com/mcp` with issuer `https://id.example.com`.
+
+Operators set `DLT_PUBLIC_URL` to the canonical public HTTPS `/mcp` endpoint
+without a trailing slash. That same URL is advertised as `resource` in OAuth
+protected-resource metadata (for the example, at
+`https://service.example.com/.well-known/oauth-protected-resource/mcp`) and
+used as the RFC 8707 `resource` in OAuth requests. It is also the default
+required token audience. Set `DLT_OIDC_AUDIENCE` only if the issuer maps this
+resource to a dedicated, different audience. If set, only that audience is
+accepted; there is no fallback to the MCP URL. Empty or whitespace-only
+values fail startup. The override does not change the advertised resource URL
+or what the host sends as `resource`.
 
 Use the harness's native OAuth client. Follow the endpoint's `401` challenge and protected-resource metadata, then authorization-server discovery. Use authorization code with PKCE S256, the advertised registration mechanism (CIMD or DCR when supported), and the endpoint's resource identifier in authorization and token requests. Let the harness generate its own callback and store and refresh credentials. Do not copy Codex's callback, client identity or cached tokens into another harness.
 
@@ -20,14 +36,36 @@ The service checks access-token validity and resource audience. Successful login
 
 ## Tools, workspaces and sessions
 
-Negotiate MCP with `initialize`, then read `tools/list` and `resources/list`. The server's current schemas are authoritative; avoid a copied tool catalog or a client-specific simulation API.
+Negotiate MCP with `initialize`, read the orientation in
+`InitializeResult.instructions`, then discover `tools/list` and `resources/list`.
+The finalized Platform contract exposes 43 tools (`API_VERSION = 4`), including
+app-only `hall_api`. The catalog budget for the uncompressed JSON-RPC
+`ListToolsResult` is 110,000 bytes. Hosts may filter app-only tools from the
+model; do not count a model-facing picker as the wire catalog. Read
+`describe_hall(section="readProjections")` for one capability section, or omit
+`section` for the full catalog; this call does not need an application session.
+The connected server's schemas are authoritative; do not copy the catalog.
 
 1. `open_hall({})` creates a workspace and editable application session. Keep its returned `sessionId` and `workspaceId`.
 2. Pass that explicit `sessionId` to subsequent stateful tools. An MCP transport session and a DiffLiquidTwin application session have different lifetimes.
 3. `open_hall({"sessionId":"…"})` reopens the same application session. `open_hall({"workspaceId":"…"})` opens an existing workspace read-only. Use `sourceWorkspaceId` to create an editable input copy when required; it does not copy historical results.
 4. Use the returned draft revision for edits. On a revision conflict, reread the inputs and reconcile the human or agent's newer edit. After a transport timeout, query state before retrying a write or submitting another job.
 
-Keep saved-run inputs and execution evidence separate from current draft edits. Async simulation tools return jobs that must be polled to a terminal state. Reopening a panel should reuse its saved session and results, without submitting another simulation. Preserve structured content, errors and metadata instead of flattening all responses into text.
+Keep saved-run inputs and execution evidence separate from current draft edits.
+Async simulation tools return jobs that must be polled to a terminal state.
+`list_simulations` may inline analysis summaries up to 2,048 UTF-8 bytes. Read
+the full saved summary from
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
+Reopen the existing panel session without submitting another simulation.
+
+Preserve structured content and errors rather than flattening everything to text.
+Named MCP writes and deletes return compact receipts; for instance,
+`publish_artifact` returns metadata without `artifact.content`, which is read
+with `get_artifact`. App-private `hall_api` results and direct Python dispatch
+retain their own contracts. See the [read selectors and receipt distinctions](plugins/diffliquidtwin/skills/diffliquidtwin/references/advanced.md#bounded-mcp-reads-and-compact-receipts).
+An over-limit read does not acknowledge Co-Pilot handoff changes; narrow the
+read or request a smaller page. After a rejected write response, read saved
+state before deciding whether to retry.
 
 ## Ordinary composed-scene lifecycle
 
@@ -166,9 +204,36 @@ for policy examples and numerical scope.
 
 ## Reusing the MCP App
 
-Obtain the UI resource from `open_hall` tool metadata (`_meta.ui.resourceUri`) or resource discovery; do not hardcode a resource version. The service publishes the viewer as `text/html;profile=mcp-app`. Run that resource in the harness's MCP App container with its declared CSP, theme, size, inputs and tool results.
+`ui_resource_uri(bundle)` produces `ui://diffliquidtwin/hall/{version}/{digest}`,
+the sole listed and readable Hall UI MCP resource. There are no `ui://.../docs/...`
+resources. Obtain the current URI from `open_hall` metadata
+(`_meta.ui.resourceUri`) or resource discovery; do not hardcode it. The digest
+changes with the bundle bytes. Read `text/html;profile=mcp-app` over the
+authenticated connection and run it in the host's MCP App container, honoring
+its declared CSP and negotiated host capabilities.
 
-Allow the App's `callServerTool` requests through the same authenticated connection. The `hall_api` tool is App-visible and carries `action`, `args` and `sessionId`; its response payload is in `_meta.payload`. Preserve that metadata and the server's visibility declarations. Model-facing tools retain their published names and schemas.
+### Private viewer attach
+
+| Successful call | Model-visible result | App-private result metadata |
+| --- | --- | --- |
+| `open_hall` | Named tool result, including public `sessionId` and `workspaceId` | Top-level result `_meta.viewerToken` and `_meta.viewerTokenSeq` when proof is issued, alongside `_meta.ui.resourceUri`. The proof is **not** under `_meta.payload`. |
+| `hall_api(action="session_open", args=...)` | Generic `Hall UI updated.` text, not a structured workspace result | `_meta.payload` carries the workspace/session data and, when issued, `viewerToken` and `viewerTokenSeq`. |
+
+Forward the first envelope intact to the App's tool-result channel. The bundled
+App binds the public `sessionId` by calling `hall_api(session_open)` with
+`args.sessionId`, its own `args.viewerSessionId` and `args.viewerToken` when
+provided. It uses `viewerTokenSeq` to order attach results for the same session;
+the sequence is not a `session_open` argument. The second envelope also covers
+App-initiated open/reopen calls. Keep its proof scoped to the panel and session.
+A public `sessionId` alone does not authorize a new viewer to attach.
+
+Forward `callServerTool` over the same authenticated connection and preserve
+`_meta.payload` for the App. `_meta.ui.visibility=["app"]` is host-side filtering,
+not server authentication; preserve server viewer-binding and read-only checks.
+Never echo viewer tokens or raw private envelopes into model-visible content
+(including `structuredContent`, tool arguments exposed to the model, and model
+context attachments) or logs, traces or diagnostics. If the host cannot keep
+App metadata private, do not enable panel attach; use the named tools instead.
 
 Keep the viewer's existing panel-instance binding and applied-state reporting. A requested camera or playback change is not proof the panel displayed it; inspect the applied revision and panel context. A reopened panel takes ownership according to the service's existing rules. Do not invent a new host/session routing layer.
 
@@ -186,16 +251,39 @@ intact in both model-facing responses and the App.
 
 New experiments use Engine `method="auto"` and `max_thermal_step_s=null`. `null` delegates thermal-step selection to Engine; zero is invalid. Positive caps and explicit methods remain available. Read current schemas rather than maintaining a separate method list. The service's configuration summary is suitable for ordinary inspection; request full configuration for detailed diagnosis.
 
-Outer integration timing, control timing, output recording and internal thermal steps are distinct. Ordinary scenes require a complete configuration preserving unrelated fields; Hall convenience patches retain their own scope. Saved execution evidence records the actual methods, fallbacks, work and tolerance scope; a requested `auto` method or a successful run alone is not a global accuracy guarantee. Inspect model assumptions and result provenance before interpreting temperatures, flows or pressures.
+Outer integration timing, control timing, output recording and internal thermal
+steps are distinct. For ordinary scenes use `config.recordIntervalS` or explicit
+`config.timesS`, not both, in a complete configuration. Hall convenience
+patches retain their own scope; the Hall recording interval is a `dt` multiple.
+Saved execution evidence records actual methods, fallbacks, work and tolerance
+scope. A requested `auto` method or a successful run alone is not a global
+accuracy guarantee. Inspect model assumptions and result provenance before
+interpreting temperatures, flows or pressures. For panel checks, use the skill's
+[`focus_hall` display controls](plugins/diffliquidtwin/skills/diffliquidtwin/SKILL.md#present-retain-and-clean)
+to verify `colorScale` and `filters.systems` without changing saved samples.
 
-## Minimum acceptance for a new harness
+## Native host setup and verification
 
-- Parse and install its real manifest; discover tools and the current UI resource.
-- Complete native OAuth login, reconnect and refresh; verify an unauthenticated request is rejected. Do not rely on copied tokens.
-- Create one explicit session; alternate human and agent edits and check revision conflicts without losing newer inputs.
-- Read configuration summary and full detail; save an explicit method/cap and restore `auto`/`null` through the actual form and tool path.
-- Run the default DSX experiment, inspect its immutable inputs and actual execution report, and load the saved result.
-- If the harness supports MCP Apps, exercise Equipment/Cooling, component selection and Inspection, result playback, a screenshot, and reopening the same session without rerunning.
-- Record which capabilities were actually tested. Keep a missing native panel capability visible instead of replacing it with an unrelated browser or backend-only claim.
+Use the host UI, not a CLI relay or standalone preview. Test only with an
+authorized account and disposable experiment. Record the host build and service
+version, and mark each column separately as passed, failed, blocked or not run.
+The matrix lists checks to perform; none of the live checks is certified here.
+
+| Host and setup | OAuth | Tool discovery and calls | MCP App panel attach |
+| --- | --- | --- | --- |
+| **Codex**: Install RDA Cooling Lab from the marketplace in the host UI. Use the manifest's connection entry; do not add it twice. | Complete native sign-in, then reconnect and verify refresh. | Check the connected server and call `describe_hall(section="readProjections")`. A local manifest loader result does not prove live discovery. | Ask Codex to open Cooling Lab. Check that it mounts the current bundle, attaches to the returned session, and reopens that same session. |
+| **Claude custom connectors**: In the host's connector settings, add a custom connector with the HTTPS `/mcp` URL and enable it in a conversation if available. This is not a Claude Code package. | Verify the connector can discover the issuer, register as supported, and complete native login and refresh. Report account or admin restrictions separately. | Call `describe_hall(section="readProjections")` in the connector-enabled conversation. Check for app-only filtering; a working named tool does not prove Apps support. | Only if the connector surface supports MCP Apps and private metadata, call `open_hall` and test mount, attach and reopen there. Otherwise record the missing capability, not a passed panel check. |
+| **Antigravity IDE**: In the IDE's MCP server settings, add the HTTPS `/mcp` URL if the installed build offers remote Streamable HTTP. Do not substitute a local stdio bridge. | Check that the installed IDE can complete native OAuth discovery, login and refresh for this remote server; report a missing step without switching to pasted bearer tokens. | Confirm the connected server and call `describe_hall(section="readProjections")` from the IDE agent. A server entry in settings is not a successful call. | Only if the IDE supports MCP App resources and private metadata, run `open_hall` and test native mount, attach and reopen. Otherwise record the gap separately from OAuth and tools. |
+
+For each host, verify that an unauthenticated connection is rejected before
+marking the OAuth column passed. Where wire discovery is observable, check the
+orientation, catalog and sole resource against the contract above. For a panel
+pass, observe authenticated App calls and session binding without recording
+proof values. Check revision conflicts after alternating human and agent edits,
+then inspect a saved result and observe Equipment/Cooling, Inspection, playback
+and a matching `context.appliedViewSequence`. For native WebGL2 acceptance,
+confirm that the mounted panel uses WebGL2 and capture a sanitized screenshot
+of rendered Hall geometry. An iframe opening, tool success, backend test, or
+browser preview alone is not native panel or WebGL2 evidence.
 
 Add only the target harness package and the smallest demonstrated transport adaptation. Backend deployment, OAuth policy changes and numerical changes require their own scoped work in their owning repositories.

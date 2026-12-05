@@ -16,9 +16,14 @@ The packaged Plugin **0.5.7** release pairs with Platform **0.13.6** and
 Engine **0.12.6**. Use the Wave 18 modeling and sampling guidance below only
 where the connected service supports it. Wave 16 and Wave 17 guidance likewise
 depends on service capabilities. The accepted-state publication bridge is a
-Python method, not a new MCP tool: the reference catalog remains at 43 tools
-(`API_VERSION = 4`). Neither the catalog count nor the release pairing proves
-that a remote backend supports the bridge.
+Python method, not a new MCP tool. The finalized Platform contract has 43 tools
+(`API_VERSION = 4`), brief orientation in `InitializeResult.instructions`, and
+one Hall UI resource, `ui://diffliquidtwin/hall/{version}/{digest}`. Discover the
+URI from `open_hall` metadata rather than pinning it. Named tools work without
+an App panel. Read `describe_hall(section="readProjections")` for payload
+selectors or omit `section` for the full capability document; neither requires
+`sessionId`. Confirm the actual schema before using newer options: the tool
+count and API version alone do not establish feature availability.
 
 ## Simulation scope and physical evidence
 
@@ -93,7 +98,8 @@ may be read-only. Only the current writable viewer can **Pause AI** or
 session to bypass the pause. After handoff, read `recentHumanEdits` with
 `get_hall` or `get_scene` and reread the actual targets. An unacknowledged
 human edit can cause `revision_conflict`; acknowledge with a target read or a
-matching revision and reconcile changes and deletions before proceeding.
+matching revision and reconcile changes and deletions before proceeding. A read rejected by the
+MCP frame limit does not acknowledge the handoff; narrow or page the read.
 On conflict, rebase only the intended change. Never replay stale writes or
 recreate deleted targets without user direction.
 
@@ -310,7 +316,8 @@ bridge, check `describe_hall` on the connected backend for the method under
 `corePythonAPIs.analysisContext.methods` and the reserved IDs under
 `reservedResultFieldIds`. If the method or reserved IDs are not advertised,
 report that bridge support is unconfirmed; do not write those IDs with
-`ctx.publish` or `publish_result_fields`. See
+`ctx.publish` or `publish_result_fields`. Both raw publication paths use
+`allow_automatic=False`. See
 [accepted solver states](references/advanced.md#publish-accepted-solver-states)
 for the signature, fields and coverage rules. A steady envelope checks the
 chosen operating points, not transient peaks or continuous-time safety.
@@ -334,9 +341,10 @@ empty workspace without explicit inputs. Retain `jobId`, poll `get_hall` or
 `list_simulations` to terminal status, and inspect the saved inputs and actual
 execution. A queued job or static admission is not a result.
 
-For completed `analysis` jobs, read the bounded inline `analysisSummary` in
-`list_simulations`. If `summaryTruncated: true`, read the saved configuration
-for that run; see [analysis result retrieval](references/advanced.md#python-execution-and-publication).
+For completed `analysis` jobs, use `list_simulations` for inline
+`analysisSummary` up to 2,048 UTF-8 bytes. When `summaryTruncated: true` or
+full evidence is needed, read
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
 Never use synthetic `RuntimeError` probes to extract data.
 
 If persistent scene settings are absent but run_simulation advertises sceneId/
@@ -349,6 +357,7 @@ controllers, observations and optional meshQualification from the connected
 schema. For a generic multi-hall campus scene, choose either `config.recordIntervalS`
 (saved-sample cadence in seconds, independent of integration `dt`) or explicit
 `config.timesS`, never both. Changing `dt` preserves explicit output times.
+For parameterized Hall inputs, `recordIntervalS` must be a multiple of `dt`.
 Leave headroom below `MAX_FIELD_CELLS = 8_000_000` for the combined scene; see
 [campus sampling](references/advanced.md#sample-a-generic-campus-scene) for the
 budget and an example. Correct invalid dependent times rather than trimming events
@@ -402,7 +411,14 @@ saved run for historical results.
 
 ## Inspect results and physical evidence
 
-get_hall(runId,includeConfiguration=true) returns actual model/solver settings,
+Read only the data needed: use `get_hall(includeSolverModel=false)` or
+`inspect_entity(includeContext=false)` to omit heavy sections (both default to
+`true`). Page series with `seriesOffset` / `seriesLimit`, artifact tables with
+`rowOffset` / `maxRows`, and artifact Markdown with `charOffset` / `maxChars`.
+Use `query_results(provenanceTable=true)` to deduplicate provenance within each
+page, or omit it for inline provenance. See [bounded MCP reads and compact receipts](references/advanced.md#bounded-mcp-reads-and-compact-receipts).
+
+`get_hall(runId=..., includeConfiguration=true)` returns actual model/solver settings,
 origins, initialization, clocks, execution reports and bounded evidence. Static
 admission does not certify runtime convergence, safety or accuracy. Ordinary
 qualification applies only to its declared observables, budgets and exact
@@ -493,7 +509,9 @@ PID controllers support `splitRange` multi-actuator bindings.
 Kelvin storage states and bounded slow parameters (64 joint coordinates), plus
 reduced-model estimation. Conservative algebraic junction states and raw energy
 coordinates are rejected. Streaming returns JSON directly; asynchronous batch
-jobs use `get_task_result(jobId)` and have no 3D simulation frames.
+jobs use `get_task_result(jobId)` and have no 3D simulation frames. Per-step
+`estimates` default to diagonal `variances`, not full step covariance; the
+final `posterior.covariance` remains full.
 
 ## Explain topology and draw circuits
 
@@ -517,8 +535,29 @@ measured result. A plain image does not create per-node scene links.
 Use `focus_hall` to open a saved scene, or to select exact entities, results,
 metrics, time/window or the existing selection trend. Request camera movement
 explicitly and only for spatial objects. Unmapped numerical channels can plot
-without camera targets; geometry previews have no computed readings. Respect
-the user's **Follow AI** setting. When supported and enabled, it can frame the
+without camera targets; geometry previews have no computed readings.
+
+Use `focus_hall(colorScale=..., filters=...)` for display-only changes. For
+example, while comparing temperature around `CDU-01` in `DH01`:
+
+```json
+{"sessionId":"session","metric":"temperature","colorScale":{"mode":"manual","min":25,"max":45,"unit":"degC"},"filters":{"systems":["TCS"]}}
+```
+
+`colorScale={"mode":"auto"}` returns to the visible-data range. Manual bounds
+must be finite with `min < max` in the active metric's display unit; `flow`
+and `solverFlowM3S` also require positive bounds and a finite `max/min > 1`.
+For `storedEnergyJ`, use `J` (default), `kJ`, `MJ` or `GJ`. Custom fields use
+their declared unit. A patch without `metric` uses the resolved active metric;
+manual bounds reset when the effective metric or unit changes. Read actual
+`get_hall.context.colorScale` and verify the applied view sequence. `filters.systems`
+is an exact tag allowlist: `null` removes it; `[]` hides all tagged items.
+Untagged objects still follow other visibility rules. A systems-only patch
+preserves existing pod/rack isolation, such as the scope around `Row-02L`;
+the mask persists across source switches and checkpoints. Neither control
+changes solver inputs or saved values.
+
+Respect the user's **Follow AI** setting. When supported and enabled, it can frame the
 current `update_scene` revision from `activityDelta.focusBounds`: two XYZ
 corners (minimum and maximum) enclosing added or updated equipment and pipes,
 even if IDs are truncated. The delta includes exact `addedIds`, `updatedIds`
@@ -545,7 +584,9 @@ Preserve the user's investigation and unsaved input when saving or queueing.
 
 Publish sourced fields for derived numerical data and artifacts for durable
 charts/tables/Markdown/images. Publishing and opening are separate actions.
-Use registered image bytes for remote services, not caller-local paths. Imported
+Named MCP writes and deletes return compact receipts; use `get_artifact` for
+artifact content rather than expecting it in the `publish_artifact` receipt.
+`hall_api` is app-only, not a model readback path. Use registered image bytes for remote services, not caller-local paths. Imported
 loads require declared units, elapsed/absolute time basis, IT/liquid power basis,
 interpolation and conserved total/per-member allocation. Importing does not bind
 a source; apply it through the service's explicit binding/snapshot tools.

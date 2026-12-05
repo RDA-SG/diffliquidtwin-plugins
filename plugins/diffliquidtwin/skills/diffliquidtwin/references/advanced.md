@@ -17,6 +17,37 @@ The skill's [shared scope and physical evidence rules](../SKILL.md#simulation-sc
 apply to all advanced tasks, including inventory admission and NPSH coverage.
 The sections below add Python publication details and differentiation diagnostics.
 
+## Bounded MCP reads and compact receipts
+
+Use `describe_hall(section="readProjections")` for the connected service's
+read options, or omit `section` for the full capability document. Neither
+call requires a session. For stateful reads, pass the bound `sessionId`:
+
+| Read | Projection |
+| --- | --- |
+| `get_hall` | `includeSolverModel=false` omits `inputs.solverModel` without changing readiness or mappings. The default is `true`. `includeConfiguration=true` adds effective settings; `configurationDetail="full"` adds initialization and per-component evidence when available. |
+| `inspect_entity` | `includeContext=false` omits model, scenario, assumptions, reference design and rack placement; the default is `true`. `seriesOffset` (zero-based) or `seriesLimit` (1–1,000, default page size 1,000) pages the saved series; follow `nextSeriesOffset`. The selected time sample or peak does not change. Without either paging parameter, the series is complete. |
+| `get_artifact` | `summaryOnly=true` omits content. Tables default to 200 rows; use zero-based `rowOffset` and `maxRows` (`null` reads all remaining rows). Links retain original row indexes. Markdown is complete unless `charOffset` or `maxChars` is supplied; page by Unicode code points, up to 16,384 per page (also the default page size). Follow `nextRowOffset` or `nextCharOffset` until null. |
+| `query_results` | Inline row provenance is the default. With `provenanceTable=true`, each row with provenance uses a zero-based `provenanceIndex` into the deduplicated top-level `provenanceTable`. Resolve references against that page only, not across pages. |
+| `assimilate_states` / `get_task_result` | `posterior.covariance` remains a full matrix. Per-step `estimates` default to diagonal `variances` in `covarianceOrder`, in the same physical units as the posterior diagonal. Request full per-step matrices only when needed (`options.includeStepCovariance=true` when submitting); the cap is 8,192 elements across steps, excluding the posterior. This does not change estimator continuation. |
+
+Named MCP writes return receipts, not full readbacks. `publish_artifact`
+retains `artifact.id`, `revision` and other metadata but omits
+`artifact.content`; use `get_artifact` to read content. `delete_artifact`
+retains `deletedArtifactId` and the refreshed `workspace.analysisArtifacts`;
+`delete_simulation` retains `deletedRunId`, `view`, `workspace.runs`, and
+`deletionPending` / `deletionWarning` when applicable. `delete_load_profile`
+returns `deletedProfileId` and metadata in `deleted`, not points or source
+bytes. Workspace lists are available when the post-commit refresh succeeds;
+preserve warnings if it does not. `publish_result_fields` remains
+descriptor-only and `import_load_profile` returns a preview. These projections
+apply at the named MCP boundary only: direct Python dispatch and app-private
+`hall_api` keep their own payload contracts. Do not call `hall_api` from the
+model just to obtain a larger receipt.
+
+Use scoped reads and pages rather than requesting all data at once. A frame
+rejection can follow a committed write; check saved state before retrying.
+
 ## Differentiation diagnostics
 
 Preserve returned `differentiationStatus` and `differentiationReason` separately
@@ -74,11 +105,11 @@ circuit artifacts for eligible solver-backed scenes and runs.
 
 Retain job IDs and poll `list_simulations` to terminal status. A row with
 `kind: "analysis"` and `status: "complete"` includes `analysisSummary` when the
-saved JSON summary is non-empty and serializes to at most 2048 UTF-8 bytes.
+saved JSON summary is non-empty and serializes to at most 2,048 UTF-8 bytes.
 If it is larger, the row omits it and sets `summaryTruncated: true`. Read the
-full saved summary via `get_configuration(runId)` if advertised; on the
-current MCP surface use `get_hall(runId=..., includeConfiguration=true)` and
-read `configuration.analysisSummary`. If no summary is available, report it
+full saved summary at
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
+If no summary is available, report it
 as unavailable. Never raise a synthetic `RuntimeError` to extract data through
 an error message. Explain actual errors without treating them as results.
 
@@ -136,8 +167,9 @@ events. Neither constructing the simulator nor publishing a state runs a solve.
   sample for each partition. Sample seconds must be finite, strictly increasing
   and within `[0, duration]`. `heat_inputs` and `thermal_boundary_inputs` are
   shared defaults or per-partition lists; state-local inputs take precedence.
-- `ctx.publish` and `publish_result_fields` reject built-in metric IDs and the
-  six automatic IDs advertised by `reservedResultFieldIds`:
+- Raw `ctx.publish` and `publish_result_fields` use `allow_automatic=False`:
+  they reject built-in metric IDs and the six automatic IDs advertised by
+  `reservedResultFieldIds`. Publish these through `ctx.publish_solver_state`:
 
   | Field | Unit | Meaning |
   | --- | --- | --- |
@@ -518,6 +550,9 @@ finite interval, or supply explicit `timesS` instead. If neither is supplied,
 recording defaults to `dt`. Interval-based recording starts at zero and includes
 the final time even when it falls between intervals. The saved config uses
 canonical `timesS`; remove that field before switching back to `recordIntervalS`.
+Hall `recordIntervalS` must be a multiple of `dt`. For composed scenes the
+outer-step limit counts warmup and duration independently of recording, so
+sparser recording does not increase the permitted integration-step count.
 
 For example, with `duration: 3600`, `dt: 2` and `recordIntervalS: 30`, a campus
 run records 121 samples before any added qualification times. At 20,000 output
