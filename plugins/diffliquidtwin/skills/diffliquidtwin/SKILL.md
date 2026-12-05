@@ -153,11 +153,13 @@ the next Run inputs. Reopening a panel does not authorize another computation.
 
 After every `create_scene` or `update_scene`, check the receipt's
 `diagnostics.geometryWarningCount`. If it is positive or missing, read
-`get_scene(sceneId).diagnostics.geometryWarnings` before proceeding. Inspect
-resolved geometry and use the Readiness menu, when available, to highlight the
-implicated equipment, pipes or port owners. Resolve or report advisory warnings
-before handing off or running the scene. Missing diagnostics mean unknown, not
-zero; zero warnings, a successful save or a solve do not prove clearance.
+`get_scene(sceneId).diagnostics.geometryWarnings` before proceeding. To inspect
+resolved geometry, read the `scene` field from
+`get_scene(sceneId, includeProjected=true)`. Use the Readiness menu, when
+available, to highlight the implicated equipment, pipes or port owners. Resolve
+or report advisory warnings before handing off or running the scene. Missing
+diagnostics mean unknown, not zero; zero warnings, a successful save or a solve
+do not prove clearance.
 Check `describe_hall` and the connected schemas for support on older backends.
 
 ## Naming and group kinds
@@ -223,9 +225,11 @@ parameters; change the graph with an explicit scene patch. Hall draft
    radians. Follow the [3D geometry rules](#author-3d-geometry) for ports,
    floors and routing.
 3. **Bind and verify that slice.** Attach or extend a single-loop `solverModel`
-   (or generate it with a supported `solverExport`). Read `get_scene(sceneId)`
-   for the full document, projected geometry and exact diagnostic IDs, or
-   `get_hall(sceneId=..., includeConfiguration=true)` for effective configuration.
+   (or generate it with a supported `solverExport`). Read
+   `get_scene(sceneId, includeProjected=true)` for the authored `document`,
+   projected geometry in `scene` and exact diagnostic IDs. `includeProjected`
+   defaults to `false`; omit it when you only need the document or diagnostics.
+   Read `get_hall(sceneId=..., includeConfiguration=true)` for effective configuration.
    Do not treat slim `create_scene`/`update_scene` receipts as scene documents.
    Check [solver readiness](#verify-solver-readiness) and reconcile
    `unmappedEquipmentIds`: enclosures, unmodeled context and assemblies covered

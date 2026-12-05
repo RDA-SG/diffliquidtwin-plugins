@@ -388,8 +388,10 @@ enclosures, raised floors and routing. Follow the shared
 bounds or labels. Use advertised spatial kinds such as `hall`, `aisle`, `zone`
 and `row` for physical areas. Neither a group kind, a lifecycle nor a display
 label establishes numerical participation. Read exact associations from the
-projected scene or spatial descriptors and use saved samples for evidence. For
-updates, use the `cooling-scene/v1` document, not the `hall-view/v1` projection.
+`scene` field of `get_scene(sceneId, includeProjected=true)` or from spatial
+descriptors, and use saved samples for evidence. `includeProjected` defaults to
+`false`. For updates, use the `cooling-scene/v1` document, not the `hall-view/v1`
+projection.
 Stage `update_scene` by circuit within each hall, then tie the halls into shared
 headers. Use each committed revision's [framing and exact delta](../SKILL.md#present-retain-and-clean)
 for review and [check geometry readiness](../SKILL.md#verify-geometry-readiness)
@@ -466,7 +468,8 @@ for solver-bound hardware. An assembly can be covered through its mapped parts
 without a redundant binding. Reserve `role: 'context'` for unmodeled spatial
 references, which report `coverageReason: 'unmodeled_context'`. A legacy bound
 item may retain `role: 'context'` while reporting `modeled` instead.
-Read the projected coverage and exact bindings rather than inferring either
+Read the projected coverage and exact bindings in
+`get_scene(sceneId, includeProjected=true).scene` rather than inferring either
 from the role or hierarchy.
 
 ### Check pressure boundaries and pipe geometry
