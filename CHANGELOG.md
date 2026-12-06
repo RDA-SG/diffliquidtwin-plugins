@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.8
+
+- Wave 21 MCP guidance documents bounded read selectors and paging, plus compact write/delete receipts. Read back saved content separately instead of expecting it in a receipt.
+- Viewer guidance covers display-only `focus_hall` controls: `colorScale` sets the legend range and `filters.systems` controls circuit visibility. The host discovers the single content-addressed Hall bundle at `ui://diffliquidtwin/hall/{version}/{digest}`.
+- OAuth guidance explains the canonical MCP resource and token audience, and keeps viewer attach proof private to the App. The [host verification matrix](HARNESS_DEVELOPMENT.md#native-host-setup-and-verification) gives separate instructions for Codex, Claude custom connectors, and Antigravity IDE, distinguishing native OAuth, tool calls, and panel attach. Only Codex is packaged here.
+- Paired release: Platform 0.13.7 and Engine 0.12.7. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Discover supported capabilities on the connected service; installing the plugin does not deploy the backend.
+
 ## 0.5.7
 
 - Wave 18 guidance covers sealed-loop `expansion_tank` and open pressure-boundary solver inputs, conservative `Pipe` bore/length geometry, and generic campus `recordIntervalS` sampling under `MAX_FIELD_CELLS = 8_000_000`.

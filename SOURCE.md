@@ -4,9 +4,9 @@ Extracted the RDA Cooling Lab plugin from DiffLiquidTwin at commit `722f6e34ea09
 
 ## Release pairing
 
-Plugin **0.5.7** pairs with these backend source releases:
+Plugin **0.5.8** pairs with these backend source releases:
 
-- Platform **0.13.6**: tag `v0.13.6`, commit `4da5c036a34edb0bd69ca81dddf4160f3693a995`.
-- Engine **0.12.6**: tag `v0.12.6`, commit `f2b7713bc87bbae199ae316c24ccc30b78175b39`.
+- Platform **0.13.7**: tag `v0.13.7`, commit `2b71942d6224df75115cafb86b08588b59c9ce0b`.
+- Engine **0.12.7**: tag `v0.12.7`, commit `ed82b9c911a6fde9dc4b37a4251f4a76dcc6c118`.
 
 This pairing does not identify the deployed service. Installing the plugin does not deploy or upgrade the backend.

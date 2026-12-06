@@ -3,8 +3,8 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-The packaged Plugin **0.5.7** release pairs with Platform **0.13.6** and
-Engine **0.12.6**. Wave 16 and Wave 17 guidance applies only where the connected
+The packaged Plugin **0.5.8** release pairs with Platform **0.13.7** and
+Engine **0.12.7**. Wave 16 and Wave 17 guidance applies only where the connected
 service supports it. Confirm connected-service support for the Wave 18 modeling
 and sampling guidance as well. The reference service retains the 43-tool MCP
 catalog (`API_VERSION = 4`); the accepted-state bridge is a Python method, not
