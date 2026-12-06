@@ -12,7 +12,7 @@ upgrade its backend. This guide covers ordinary modeling and safety; see the
 [advanced reference](references/advanced.md) for detailed co-modeling checks,
 Python analysis and differentiable tasks.
 
-The packaged Plugin **0.5.8** release pairs with Platform **0.13.7** and
+The packaged Plugin **0.5.9** release pairs with Platform **0.13.8** and
 Engine **0.12.7**. Use the Wave 18 modeling and sampling guidance below only
 where the connected service supports it. Wave 16 and Wave 17 guidance likewise
 depends on service capabilities. The accepted-state publication bridge is a

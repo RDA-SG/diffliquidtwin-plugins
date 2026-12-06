@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.9
+
+- Paired with Platform 0.13.8, which adds surface-anchored zoom and consistent CAD navigation in Hall and the standalone Editor, and Engine 0.12.7. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
+
 ## 0.5.8
 
 - Wave 21 MCP guidance documents bounded read selectors and paging, plus compact write/delete receipts. Read back saved content separately instead of expecting it in a receipt.
