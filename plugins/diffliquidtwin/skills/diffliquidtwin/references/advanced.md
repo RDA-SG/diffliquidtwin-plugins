@@ -27,26 +27,83 @@ call requires a session. For stateful reads, pass the bound `sessionId`:
 | --- | --- |
 | `get_hall` | `includeSolverModel=false` omits `inputs.solverModel` without changing readiness or mappings. The default is `true`. `includeConfiguration=true` adds effective settings; `configurationDetail="full"` adds initialization and per-component evidence when available. |
 | `inspect_entity` | `includeContext=false` omits model, scenario, assumptions, reference design and rack placement; the default is `true`. `seriesOffset` (zero-based) or `seriesLimit` (1–1,000, default page size 1,000) pages the saved series; follow `nextSeriesOffset`. The selected time sample or peak does not change. Without either paging parameter, the series is complete. |
-| `get_artifact` | `summaryOnly=true` omits content. Tables default to 200 rows; use zero-based `rowOffset` and `maxRows` (`null` reads all remaining rows). Links retain original row indexes. Markdown is complete unless `charOffset` or `maxChars` is supplied; page by Unicode code points, up to 16,384 per page (also the default page size). Follow `nextRowOffset` or `nextCharOffset` until null. |
+| `get_scene` | `summaryOnly=true` omits the document and projected scene and summarizes the scenario, diagnostics and admission. `includeDocument=false` omits only the authored document; `includeSolverModel=false` omits `document.solverModel`. Named MCP defaults `includeProjected` to `false`. |
+| `list_entities` | Use `kinds`, `scopeId`, `query`, `limit` and `offset` for a spatial catalog without downloading scene geometry. `sceneId` and `runId` are alternative selectors. |
+| `get_load_profile` | `previewOnly=true` returns metadata and sampled normalized curves. The default returns normalized series; `includeRaw=true` is required for original source content. |
+| `get_artifact` | `summaryOnly=true` omits content. Tables default to 200 rows; use zero-based `rowOffset` and `maxRows` (`null` requests all remaining rows). Links retain original row indexes. The legacy Markdown/chart form can return a character range (`charOffset`/`maxChars`, up to 16,384 per page) for large content. Follow `nextRowOffset` or `nextCharOffset` until null, using `expectedRevision` from `artifact.revision` on subsequent range reads. For exact chart or Markdown content use `page` as described below. |
 | `query_results` | Inline row provenance is the default. With `provenanceTable=true`, each row with provenance uses a zero-based `provenanceIndex` into the deduplicated top-level `provenanceTable`. Resolve references against that page only, not across pages. |
 | `assimilate_states` / `get_task_result` | `posterior.covariance` remains a full matrix. Per-step `estimates` default to diagonal `variances` in `covarianceOrder`, in the same physical units as the posterior diagonal. Request full per-step matrices only when needed (`options.includeStepCovariance=true` when submitting); the cap is 8,192 elements across steps, excluding the posterior. This does not change estimator continuation. |
 
-Named MCP writes return receipts, not full readbacks. `publish_artifact`
-retains `artifact.id`, `revision` and other metadata but omits
-`artifact.content`; use `get_artifact` to read content. `delete_artifact`
-retains `deletedArtifactId` and the refreshed `workspace.analysisArtifacts`;
-`delete_simulation` retains `deletedRunId`, `view`, `workspace.runs`, and
-`deletionPending` / `deletionWarning` when applicable. `delete_load_profile`
-returns `deletedProfileId` and metadata in `deleted`, not points or source
-bytes. Workspace lists are available when the post-commit refresh succeeds;
-preserve warnings if it does not. `publish_result_fields` remains
-descriptor-only and `import_load_profile` returns a preview. These projections
-apply at the named MCP boundary only: direct Python dispatch and app-private
-`hall_api` keep their own payload contracts. Do not call `hall_api` from the
-model just to obtain a larger receipt.
+### Revision-bound pages
 
-Use scoped reads and pages rather than requesting all data at once. A frame
-rejection can follow a committed write; check saved state before retrying.
+Named MCP auto-folds eligible pageable sub-blocks larger than **128 KiB** of
+compact UTF-8 JSON. At **128 KiB or less**, the eligible block retains its
+lossless v4 value in the selected projection, subject to the overall frame
+budget and any separately requested ranges or summaries. A fold marker has
+`truncated: true`, `count`, `byteLength`, `revision` and `pagePath`; published
+field axes also give endpoints or a time range. Large task safety envelopes
+can replace margins with `marginSummary`. A count or summary is not the data.
+
+Use the `READ_PAGE` selector `page={path,offset,limit,revision}`; supported paths
+come from `describe_hall(section="readProjections").readProjections.pagePaths`.
+Paths are relative to the full v4 response. For example:
+
+| Tool | Example `page.path` and required context |
+| --- | --- |
+| `get_scene` | `/document/equipment` with the document included; `/scene` with `includeProjected=true` |
+| `get_hall` | `/configuration/analysisSummary` with the saved `runId`; `/inputs/resultFields/0/times` for the first published field's axis |
+| `get_load_profile` | `/profile/series/0/points` for the first series; `/profile/source/content` requires `includeRaw=true` |
+| `get_artifact` | `/artifact/content/option` for a chart, `/artifact/content/text` for Markdown, or `/artifact/content/rows` for a table |
+| `get_task_result` | `/result/result/estimates` for a saved assimilation trajectory |
+| `get_observation_reports` | `/safety/margins/mawp` for saved MAWP entries |
+
+Start at `offset: 0` with a `limit` from 1 to 16,384. Omit `revision` on an
+initial read, or pass the fold marker's revision for the same selectors and
+format. The reply contains `page.data`, `path`, `offset`, `limit`, `unit`,
+`total`, `revision` and `nextOffset` inside `page`, not the original full
+response. Repeat the same selectors and path with `nextOffset` and the returned
+`page.revision` (required for nonzero offsets) until `nextOffset` is null.
+A changed source requires restarting at zero without the old revision. Arrays
+page by items, MAWP maps by entries, and text by Unicode code points. Concatenate
+JSON character slices before parsing; use `asJson=true` to slice inside an
+oversized item, restarting from zero without the old revision when changing
+format. Reduce the page size if a reply is too large. Do not combine `page`
+with `summaryOnly=true`, `previewOnly=true`, or `get_artifact` legacy range
+arguments. Pages, folds and other partial target reads do not acknowledge
+Co-Pilot edits.
+
+For a PNG content read, forward `get_artifact`'s `ImageContent` entry
+(`type="image"`, `mimeType="image/png"`, base64 `data`). Its
+`structuredContent.artifact.content` contains `mimeType` and `imagePresented`,
+not `dataBase64`. `summaryOnly=true` returns no image pixels.
+
+The default HTTP request body limit is **32 MiB** (`DLT_MAX_REQUEST_BYTES=0`
+selects the default, not unlimited). The separate serialized workspace record
+write cap is **32 MiB**. The **64 MiB** Named MCP reply ceiling counts the full
+uncompressed UTF-8 JSON-RPC reply, including both text and `structuredContent`,
+framing and any image content. It is not a per-block allowance. For
+`response_too_large` on synchronous `assimilate_states`, submit with
+`asynchronous=true` and page the saved result. A reply rejection can follow a
+committed write; check saved state before retrying.
+
+### Compact receipts
+
+Named MCP receipts are not refreshed workspaces or full readbacks. Preserve
+commit IDs, revisions and warnings; use the corresponding read for details.
+
+| Operation | Named receipt and readback |
+| --- | --- |
+| `create_scene` / `update_scene` | `sceneId`, `revision`, counts and compact readiness diagnostics; read the document and exact diagnostics with `get_scene`. |
+| `configure_scenario` with `sceneId` | Includes `validated`, scene and geometry revisions, compact `preflight` and `diagnostics`, and `equipmentCount`. Both validation and save omit the scenario and equipment ID list; only a save persists settings. Read saved inputs with `get_scene`. This projection is specific to ordinary scene configuration, not Hall configuration. |
+| `import_load_profile` | `profileId`, compact `profile` (including `revision` and `seriesTotal`) and `warnings`, not `preview`; read `get_load_profile(previewOnly=true)` separately. |
+| `bind_load_profile` | `profileId`, `bound`, `validateOnly`; applying also returns `draftRevision`. Neither the validation nor the apply echoes the candidate scenario or preview. |
+| `publish_artifact` / `publish_result_fields` | Artifact metadata includes `artifact.id` and `artifact.revision`, without `artifact.content`; use `get_artifact`. Field descriptors omit values and may fold long axes; read descriptors with `get_hall` and values with `query_results`. |
+| `delete_scene` / `delete_artifact` / `delete_load_profile` / `delete_simulation` | `deletedSceneId` and `deleted` scene metadata; `deletedArtifactId`; `deletedProfileId`, compact `deleted` profile metadata and `draftRevision`; or `deletedRunId`, compact `view` and `deletionPending` / `deletionWarning`, respectively. Refresh with the corresponding `list_*` tool, not a receipt's workspace inventory. |
+| `delete_workspace` | `deletedWorkspaceId`, `deletionPending` and `deletionWarning`; refresh with `list_workspaces`. |
+| `set_retention` / `cleanup_workspace` | Keep returns `kept` and the target (`runId` or `artifactId`, neither for workspace scope). Cleanup preview gives exact `candidateRunIds` and skip reasons; pass those reviewed IDs as `runIds` for execution with `dryRun=false`. Execution reports counts, pending status, a warning count with at most one `deletionWarnings` entry, and `freedBytes` (`null` when pending or unknown), not a refreshed run inventory. |
+
+Direct Python dispatch and app-private `hall_api` keep their own payload
+contracts. Do not call `hall_api` from the model to obtain a larger receipt.
 
 ## Differentiation diagnostics
 
@@ -79,6 +136,11 @@ named tasks, follow the [input revision rules](../SKILL.md#sessions-sources-and-
 use an explicit current `sceneId` with its `expectedRevision`, or guard current
 Hall draft inputs with `expectedDraftRevision`. Use `sourceRunId` separately for
 an immutable saved-run source. Do not pair `sceneId` with `model` or `sourceRunId`.
+Without `sceneId`, `sourceRunId` or `model`, an ordinary scene selected in
+model mode is used; otherwise the initialized Hall draft is used. To analyze
+the Hall draft while an ordinary scene is selected, return to the draft
+(`focus_hall(sceneId=null)`) before submitting with its `expectedDraftRevision`.
+`run_analysis` does not run a solver implicitly and defaults to `show=false`.
 Inspect the actual worker context and APIs;
 ctx exposes model, scene, scenario and output directory. Publish numerical fields
 through ctx.publish and artifacts through ctx.publish_artifact. Both require
@@ -108,7 +170,9 @@ Retain job IDs and poll `list_simulations` to terminal status. A row with
 saved JSON summary is non-empty and serializes to at most 2,048 UTF-8 bytes.
 If it is larger, the row omits it and sets `summaryTruncated: true`. Read the
 full saved summary at
-`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`
+instead of the retired Named `get_configuration` tool. Use
+`page.path="/configuration/analysisSummary"` if the block is folded.
 If no summary is available, report it
 as unavailable. Never raise a synthetic `RuntimeError` to extract data through
 an error message. Explain actual errors without treating them as results.
@@ -388,7 +452,8 @@ analysis with no saved solver model returns `status: "unavailable"` and
 The three-grid error includes candidate/reference error plus reference change.
 `get_hall(runId,includeConfiguration=true).configuration.reports.gradientAccuracy`
 provides bounded evidence, including task jobs. `get_task_result(jobId).result`
-exposes full `gradientQualification` and `gradientCertificate` evidence. Saved
+exposes saved `gradientQualification` and `gradientCertificate` evidence; page
+folded blocks when full evidence is needed. Saved
 `model.json` retains `thermal_transport.gradient_certificate`. The bilingual
 configuration panel reports gradient accuracy and structured layer diagnostics.
 Edited source variants without verified fresh/reused evidence are downgraded to
@@ -435,8 +500,10 @@ for staged modeling: rename a writable experiment in place with
 same `clientRequestId` only when retrying that workspace creation. Use
 [structured equipment design loads](../SKILL.md#naming-and-group-kinds):
 `properties.designLoad` records `liquidKW`, `airKW` and `totalKW` in kW, not in
-`equipment.name`. Patch `properties` by key (`null` deletes a key); these
-metadata patches do not declare simulation loads.
+`equipment.name`. Nested `properties` merge recursively; `null` deletes a key,
+and a remaining `designLoad` must be complete. These metadata patches do not
+declare simulation loads. For imported curves, follow the skill's
+[staged binding and conflict review](../SKILL.md#build-and-run-ordinary-scenes).
 
 Hall coolingSystems supports TCS+HTFW, standalone CHW+CW and hybrid
 TCS+HTFW+MTFW+CW. CHW and MTFW are mutually exclusive. primaryPlantMode is the
@@ -457,7 +524,11 @@ air flow or UA_coil for the Engine's mass-flow and UA contract.
 `solverExport` on `cooling-scene/v1` supports four-port HX/CDU and chiller,
 two-port CRAH/tower, and one-port `expansion_tank`. Export preserves exact port
 node identities, primary fluid assignments, paired passage couplings and
-conservative geometry. The 2D editor retains paired legs, geometry, parameters
+conservative geometry. Boundary port targets use the skill's
+[per-segment escaping](../SKILL.md#author-3d-geometry), not raw colon joining.
+Use the shared [inventory rules](../SKILL.md#simulation-scope-and-physical-evidence):
+`Tank` can derive liquid inventory in a way `ExpansionTank` cannot.
+The 2D editor retains paired legs, geometry, parameters
 and runtime setpoints. Published `storedEnergyJ`/`externalHeatW` sum represented
 sensible stores/sources; mechanical expansion tanks have empty sums (zero).
 Gas energy and pressure-volume work remain excluded, without an invented tank

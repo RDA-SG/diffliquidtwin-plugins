@@ -29,8 +29,9 @@ count and API version alone do not establish feature availability.
 
 This package supports differentiable thermo-hydraulic simulation and
 simulation-driven analysis/optimization. Solver-free external BI uploads are
-outside scope. `run_analysis` requires a solver-backed
-scene, an explicit executable model or a simulation-backed `sourceRunId`.
+outside scope. `run_analysis` needs executable inputs: an initialized Hall
+draft, explicit Hall `model` inputs, a solver-backed scene, or a solver-backed
+saved run selected with `sourceRunId`.
 `publish_result_fields` and `publish_artifact` require
 both a simulation/solver-backed anchor and an explicit simulation-derived
 content relationship; an unrelated run ID or unused solver model is insufficient.
@@ -40,13 +41,22 @@ Never catch or swallow `ValueError` from `ctx.publish`,
 `ctx.publish_solver_state` or `ctx.publish_artifact`; let the job report the
 validation failure.
 
-Conservative equipment admission requires declared liquid/metal inventory or an
-explicitly selected reference equipment assumption with recorded provenance.
-Otherwise admission fails; reduced physics requires an explicit user choice.
-Equipment bounding boxes cannot supply silent thermal inventory; pipe inventory
-may derive from explicit inner bore and routed length.
-Pump NPSH uses explicit `suctionDiameter` / `inletArea` first, then a unique
-single direct suction pipe bore. Multi-branch suction is `unavailable`.
+Conservative scene export derives routed pipe inventory from the inner bore and
+route length. A two-port `Tank` can derive liquid inventory with
+`source.basis="3d-instance-geometry"`; this is a model assumption, not a
+measured volume. A one-port `ExpansionTank` does not infer thermal inventory
+from its chassis. Its mechanical cushion uses separate Engine parameters,
+including `total_volume` (default 0.10 m³) and `initial_liquid_volume`
+(default 0.03 m³). Strict equipment such as HX/CDUs, chillers, towers, CRAH
+coils and cold plates needs declared `thermal_geometry` or an explicitly
+selected `referenceInventory` assumption with recorded provenance. Do not use
+bounding boxes as a substitute; reduced physics requires an explicit choice.
+
+For pump NPSH, use `inletArea` first, then `suctionDiameter`, then an explicit
+`scenario.safetyLimits.pumpInletDiameterM`. Otherwise use the suction-end bore
+of a uniquely adjacent pipe (its `outlet_diameter` if the tapered outlet meets
+the pump). Without one of these sources, suction area is unavailable; there is
+no default pump suction bore.
 A configured NPSH constraint with unknown suction area has incomplete safety
 coverage and cannot establish `safe=True` or `safetyFeasible=True`; provide
 suction geometry before claiming safety.
@@ -98,8 +108,9 @@ may be read-only. Only the current writable viewer can **Pause AI** or
 session to bypass the pause. After handoff, read `recentHumanEdits` with
 `get_hall` or `get_scene` and reread the actual targets. An unacknowledged
 human edit can cause `revision_conflict`; acknowledge with a target read or a
-matching revision and reconcile changes and deletions before proceeding. A read rejected by the
-MCP frame limit does not acknowledge the handoff; narrow or page the read.
+matching revision and reconcile changes and deletions before proceeding.
+Partial, auto-folded and rejected reads do not acknowledge the handoff; use
+pages for inspection and the matching revision guard for the reviewed edit.
 On conflict, rebase only the intended change. Never replay stale writes or
 recreate deleted targets without user direction.
 
@@ -116,10 +127,15 @@ variants do not use the draft or scene guard. For a confirmed `delete_simulation
 pass the run's `resultFieldsRevision` as `expectedRevision`, including `0` when
 unpublished. For `delete_artifact`, use the artifact's own revision.
 
-Use explicit sceneId for a current ordinary scene and sourceRunId for a deliberate
-saved-run variant. A Python analysis needs its original execution code; a source
-ID alone cannot repeat arbitrary analysis controls. Displaying a result does not replace current settings or pick
-the next Run inputs. Reopening a panel does not authorize another computation.
+Use explicit `sceneId` for a current ordinary scene and `sourceRunId` for a
+deliberate saved-run variant. For `run_analysis` without `sceneId`, `sourceRunId`
+or `model`, an ordinary scene selected in model mode supplies the inputs;
+otherwise the initialized Hall draft supplies them. To intentionally analyze the
+Hall draft from that scene, first return to the draft with
+`focus_hall(sceneId=null)` and use its reviewed `expectedDraftRevision`. Merely
+displaying a saved result does not select that result's inputs. A Python analysis
+needs its execution code; a source ID alone cannot repeat arbitrary analysis
+controls. Reopening a panel does not authorize another computation.
 
 ## Author 3D geometry
 
@@ -129,7 +145,11 @@ the next Run inputs. Reopening a panel does not authorize another computation.
   `direction` to the outward unit normal (for example, `[1, 0, 0]` on `+X`).
   Keep all port positions inside or on the equipment box; do not bury coupled
   ports inside it. The equipment's `rotationY` rotates the port and its direction
-  together.
+  together. For a `solverExport.boundaryConditions` port target, escape each
+  equipment and port ID segment independently (`%` → `%25` first, then `:` →
+  `%3A`), then join them with a literal `:`. For example, equipment `CDU:01`
+  and port `in%a` yield `CDU%3A01:in%25a`. Pipe endpoint `{equipmentId, portId}`
+  fields still use the exact authored IDs.
 - **Roles.** Reserve `role="enclosure"` for architecture such as shells, floors,
   partitions and aisle containment (for example, `raised_floor`, `hac_frame`,
   `hac_panel`), never for equipment skids. Use `process` for process equipment
@@ -183,10 +203,12 @@ default `installed`) for planning state.
 Put authored equipment design loads in optional `properties.designLoad`, not in
 `equipment.name`. For example, `{"liquidKW": 80, "airKW": 20, "totalKW": 100}`
 records the design split and total, all in kW. This is design metadata, not a
-load schedule or a computed heat reading. Wave 17 property patches merge by
-key: omitted keys remain unchanged, supplied values replace those keys, and a
-`null` value deletes its key (for example, `{"properties": {"designLoad": null}}`).
-When changing `designLoad`, send the intended object as the value of that key.
+load schedule or a computed heat reading. `update_scene` merges nested
+`properties` objects recursively: omitted keys remain, arrays and other
+non-object values replace the old value, and a `null` value deletes its key.
+A partial `designLoad` patch is valid only if the merged record still has
+`liquidKW`, `airKW` and `totalKW`. Supply all three when creating it, or use
+`{"properties": {"designLoad": null}}` to remove the whole record.
 Prose-stuffed equipment names can trigger non-blocking readiness warnings; do not
 rewrite legacy names just to read or inspect an existing scene.
 
@@ -263,12 +285,9 @@ owner. If the primary explicitly maps to another object, do not count it in the
 secondary object's `solverEdgeIds`. Use the exact solver passage ID to inspect
 its results. Follow the [solver input rules](#solver-inputs-for-sealed-and-open-circuits)
 for pressure boundaries and pipes. Conservative transport is the default where
-admitted. Chillers, HX/CDUs, towers, CRAH coils and cold plates need explicit
-`thermal_geometry` or a user-selected reference equipment assumption with recorded
-provenance; their 3D bounding boxes cannot establish internal liquid/metal stores. Missing declarations reject
-conservative admission; reduced physics requires an explicit user choice.
-Reference assumptions remain engineering idealizations, without OEM calibration.
-Reference equipment may remain visual-only.
+admitted. Follow the [inventory rules](#simulation-scope-and-physical-evidence)
+for strict equipment and tanks. Reference assumptions remain engineering
+idealizations, without OEM calibration. Reference equipment may remain visual-only.
 
 For parameterized DSX rooms, coolingSystems selects ["TCS","HTFW"],
 ["TCS","HTFW","MTFW","CW"] or ["CHW","CW"]. primaryPlantMode selects
@@ -303,8 +322,15 @@ Choose one binding form:
   required `distribution`. Optional weights apply only to total distribution.
 
 `bindings=[]` unbinds the profile; it does not request container expansion.
-Use `validateOnly=true` to check a candidate without editing the draft. Invalid
-bindings leave the draft unchanged. Hybrid liquid+air and standalone air
+Stage the binding by reading `get_load_profile(previewOnly=true)` and the
+current Hall draft. Review source, series, target and allocation, then call
+`bind_load_profile(validateOnly=true)` with the reviewed
+`expectedProfileRevision` and `expectedDraftRevision`. Apply with the same
+inputs and guards only after review. A conflict does not apply the binding;
+keep the staged intent, reread both revisions, compare the current source and
+bindings, and revalidate the reconciled change before applying. In the panel,
+the prepared source and target remain available for review; do not silently
+replace the staged revision and resubmit. Hybrid liquid+air and standalone air
 allocations conserve total IT power; do not manually add a second air copy.
 
 ### Choose steady-state or transient execution
@@ -344,8 +370,9 @@ execution. A queued job or static admission is not a result.
 For completed `analysis` jobs, use `list_simulations` for inline
 `analysisSummary` up to 2,048 UTF-8 bytes. When `summaryTruncated: true` or
 full evidence is needed, read
-`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
-Never use synthetic `RuntimeError` probes to extract data.
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`
+instead of the retired Named `get_configuration` tool. Page that block if
+folded. Never use synthetic `RuntimeError` probes to extract data.
 
 If persistent scene settings are absent but run_simulation advertises sceneId/
 config, an explicitly requested one-run experiment may still use them. Explain
@@ -411,12 +438,18 @@ saved run for historical results.
 
 ## Inspect results and physical evidence
 
-Read only the data needed: use `get_hall(includeSolverModel=false)` or
-`inspect_entity(includeContext=false)` to omit heavy sections (both default to
-`true`). Page series with `seriesOffset` / `seriesLimit`, artifact tables with
-`rowOffset` / `maxRows`, and artifact Markdown with `charOffset` / `maxChars`.
-Use `query_results(provenanceTable=true)` to deduplicate provenance within each
-page, or omit it for inline provenance. See [bounded MCP reads and compact receipts](references/advanced.md#bounded-mcp-reads-and-compact-receipts).
+Start with `get_scene(summaryOnly=true)` or `get_artifact(summaryOnly=true)`,
+`get_scene(includeDocument=false)` when the authored document is unnecessary,
+or `get_scene(includeSolverModel=false)` / `get_hall(includeSolverModel=false)`
+when the solver graph is unnecessary. Use `get_load_profile(previewOnly=true)`
+for sampled curves and filtered `list_entities` for spatial detail. Named MCP
+auto-folds eligible sub-blocks over 128 KiB of compact UTF-8 JSON; at or below
+128 KiB those sub-blocks keep their v4 values, subject to the requested
+projection and reply budget. Recover a folded block with
+`page={path,offset,limit,revision}` and follow `nextOffset` until null. Use
+`describe_hall(section="readProjections")` for supported paths and the
+[bounded reads and compact receipts guide](references/advanced.md#bounded-mcp-reads-and-compact-receipts)
+for paging, payload limits and dedicated range options.
 
 `get_hall(runId=..., includeConfiguration=true)` returns actual model/solver settings,
 origins, initialization, clocks, execution reports and bounded evidence. Static
@@ -584,14 +617,19 @@ Preserve the user's investigation and unsaved input when saving or queueing.
 
 Publish sourced fields for derived numerical data and artifacts for durable
 charts/tables/Markdown/images. Publishing and opening are separate actions.
-Named MCP writes and deletes return compact receipts; use `get_artifact` for
-artifact content rather than expecting it in the `publish_artifact` receipt.
-`hall_api` is app-only, not a model readback path. Use registered image bytes for remote services, not caller-local paths. Imported
-loads require declared units, elapsed/absolute time basis, IT/liquid power basis,
-interpolation and conserved total/per-member allocation. Importing does not bind
-a source; apply it through the service's explicit binding/snapshot tools.
+Read Named MCP receipts for commit IDs, revisions and warnings, then use
+separate reads for saved content or inventories. `publish_artifact` omits
+content; retrieve it with `get_artifact`. A registered PNG comes back as MCP
+`ImageContent`; `structuredContent` carries metadata, not pixel bytes. Use
+registered image bytes for remote services, not caller-local paths. `hall_api`
+is app-only, not a model readback path.
 
-Keep requested results and dependencies through existing retention controls.
-Closing a panel deletes nothing. Preview cleanup candidates and delete only in
-the requested scope, respecting active jobs and kept content. Use host-managed
-OAuth and never expose credentials in content, tools or code.
+Workspace **Keep** protects the draft and the selected result/content and
+its dependencies captured at that time, not future runs. The latest unkept
+success gets only finite protection under the workspace idle horizon (30 days
+by default), even in a kept workspace. Use `set_retention` with the specific
+`runId` or `artifactId` for later content that must be kept. Closing a panel
+deletes nothing. Preview cleanup and act only on the reviewed
+`candidateRunIds`; the execution receipt reports counts, warnings and actual
+`freedBytes`. Use host-managed OAuth and never expose credentials in content,
+tools or code.

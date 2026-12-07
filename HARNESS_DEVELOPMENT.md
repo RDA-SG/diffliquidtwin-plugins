@@ -55,30 +55,57 @@ Keep saved-run inputs and execution evidence separate from current draft edits.
 Async simulation tools return jobs that must be polled to a terminal state.
 `list_simulations` may inline analysis summaries up to 2,048 UTF-8 bytes. Read
 the full saved summary from
-`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`.
+`get_hall(runId=..., includeConfiguration=true).configuration.analysisSummary`,
+not the retired Named `get_configuration` tool. Page the summary if folded.
 Reopen the existing panel session without submitting another simulation.
 
-Preserve structured content and errors rather than flattening everything to text.
-Named MCP writes and deletes return compact receipts; for instance,
-`publish_artifact` returns metadata without `artifact.content`, which is read
-with `get_artifact`. App-private `hall_api` results and direct Python dispatch
-retain their own contracts. See the [read selectors and receipt distinctions](plugins/diffliquidtwin/skills/diffliquidtwin/references/advanced.md#bounded-mcp-reads-and-compact-receipts).
-An over-limit read does not acknowledge Co-Pilot handoff changes; narrow the
-read or request a smaller page. After a rejected write response, read saved
-state before deciding whether to retry.
+### Payload limits and result handling
+
+The default HTTP request body limit is **32 MiB**; `DLT_MAX_REQUEST_BYTES=0`
+selects that default, not unlimited. The separate serialized workspace record
+write cap is **32 MiB**. The **64 MiB** Named MCP reply ceiling applies to the
+complete uncompressed UTF-8 JSON-RPC reply, including `structuredContent`,
+text, metadata and any image content. Transport compression does not raise it.
+
+Preserve structured content and errors rather than flattening everything to
+text. `get_artifact` returns registered PNG pixels as `ImageContent` with
+`mimeType="image/png"`; `structuredContent` carries MIME and presentation
+metadata, not `dataBase64`. Forward the image entry as well as the structured
+response. `summaryOnly=true` requests metadata without pixels.
+
+Keep compact Named MCP write, validation and deletion receipts distinct from
+full reads: preserve IDs, revisions, readiness and warnings, then read saved
+inputs or refresh inventories separately. For instance, `publish_artifact`
+omits `artifact.content` and `import_load_profile` omits the sampled preview.
+App-private `hall_api` and direct Python dispatch have different contracts.
+An over-limit reply may follow a committed write; check saved state before
+retrying.
+
+Expose projection flags and revision-bound `page` selectors without treating
+partial responses as complete. Named MCP auto-folds eligible sub-blocks over
+**128 KiB** of compact UTF-8 JSON; eligible blocks at or below that threshold
+retain their v4 values, within the selected projection and reply budget. Pages,
+folds and rejected reads do not acknowledge Co-Pilot handoff changes. See the
+[bounded reads and compact receipts guide](plugins/diffliquidtwin/skills/diffliquidtwin/references/advanced.md#bounded-mcp-reads-and-compact-receipts)
+for selectors, continuation rules and receipt fields.
 
 ## Ordinary composed-scene lifecycle
 
 Discover configure_scenario sceneId/generic-config support before saving settings.
 get_scene returns scenario and scene revision. Validation is read-only; saves
 require expectedRevision and a complete config. Omitted Run config uses saved
-settings; explicit config is a one-run replacement. sceneId selects current
-inputs; sourceRunId selects immutable historical inputs; no selector uses Hall
-draft. Displayed results do not pick the next input source implicitly.
+settings; explicit config is a one-run replacement. For `run_simulation`,
+`sceneId` selects current scene inputs, `sourceRunId` selects immutable
+historical inputs, and no selector runs the Hall draft. `run_analysis` differs:
+without `sceneId`, `sourceRunId` or `model`, it uses the ordinary scene selected
+in model mode, otherwise the initialized Hall draft. For deliberate draft
+analysis, return from an ordinary scene with `focus_hall(sceneId=null)` and
+use the reviewed `expectedDraftRevision`. A displayed result is not a saved-run
+selector for either tool.
 
-The configuration action uses explicit sceneId for current settings and runId
-for saved inputs/execution. get_hall(includeConfiguration) shares bounded evidence.
-Discover numerical descriptors through list_entities kinds/query/pagination and
+Use `get_hall(includeConfiguration=true)` with `sceneId` for current ordinary
+scene settings or `runId` for saved inputs and execution evidence.
+Discover numerical descriptors through `list_entities` kinds/query/pagination and
 use existing query/selection/trend paths independently of geometry. Only actual
 export or explicit physical mappings permit coloring. Temporal safety/energy
 report queries are paged and separate from ordinary metric queries.
@@ -153,7 +180,13 @@ For explicit leaves, use `bindings=[{"seriesId": ..., "entityIds": [...],
 leaf coldplates, racks or CRAHs, never facility/Hall/DU/SU containers. Each
 binding requires `distribution`; top-level `allocation` cannot substitute for
 it. Weights apply only to totals. `bindings=[]` unbinds instead of expanding a
-target. `validateOnly=true` checks the full candidate without mutation.
+target. Preview the source with `get_load_profile(previewOnly=true)` and stage
+the source, series, target and allocation for review. Validate with
+`bind_load_profile(validateOnly=true)` and both the reviewed
+`expectedProfileRevision` and `expectedDraftRevision`; apply using those same
+guards. On conflict, retain the proposed binding for review, reread the source
+and draft, and revalidate the reconciled change. Do not automatically retry
+with newer revisions or discard the staged intent.
 
 Compose calibration and first-order EKF/MHE assimilation with qualified
 initial-point trajectory evidence and design optimization. Min-PUE combines
@@ -197,7 +230,7 @@ Retain `get_observation_reports(runId).thermal_transport.gradient_certificate`
 and `get_task_result(jobId).result.gradientQualification` / `.gradientCertificate`.
 The full certificate includes accepted-step AD/FD errors, temporal status/order,
 selected/reference meshes and relative error budget. Configuration reports stay
-bounded; certificate reads return full saved evidence without a new solve. The
+bounded; page folded certificate evidence without starting a new solve. The
 shared English/Chinese panel renders the same gradient overview and structured
 trajectory-qualification section. See the [advanced reference](plugins/diffliquidtwin/skills/diffliquidtwin/references/advanced.md#trajectory-gradient-qualification)
 for policy examples and numerical scope.
@@ -244,8 +277,19 @@ Message, model-context attachment and fullscreen capabilities are optional and m
 Apply the packaged skill's shared [simulation scope and physical evidence rules](plugins/diffliquidtwin/skills/diffliquidtwin/SKILL.md#simulation-scope-and-physical-evidence)
 in every harness. Preserve solver-backed `run_analysis`, `publish_result_fields`
 and `publish_artifact` admission/provenance, inventory assumptions, NPSH coverage
-and derivative diagnostics. Keep unavailable evidence and qualification scope
-intact in both model-facing responses and the App.
+and derivative diagnostics. A two-port `Tank` can derive liquid inventory from
+instance geometry; a one-port `ExpansionTank` uses separate cushion parameters.
+NPSH needs explicit suction data or a uniquely adjacent pipe bore; do not fill
+missing coverage with a synthetic pump default. Keep unavailable evidence and
+qualification scope intact in both model-facing responses and the App. Preserve
+[boundary port escaping](plugins/diffliquidtwin/skills/diffliquidtwin/SKILL.md#author-3d-geometry)
+and [recursive properties patches](plugins/diffliquidtwin/skills/diffliquidtwin/SKILL.md#naming-and-group-kinds)
+when adapting scene authoring.
+
+Workspace Keep captures selected content and dependencies; it does not
+indefinitely retain future runs. Latest-success protection uses the finite
+workspace idle horizon even when the workspace is kept. See the
+[retention workflow](plugins/diffliquidtwin/skills/diffliquidtwin/SKILL.md#present-retain-and-clean).
 
 ## Solver configuration and results
 
@@ -255,6 +299,8 @@ Outer integration timing, control timing, output recording and internal thermal
 steps are distinct. For ordinary scenes use `config.recordIntervalS` or explicit
 `config.timesS`, not both, in a complete configuration. Hall convenience
 patches retain their own scope; the Hall recording interval is a `dt` multiple.
+Standalone Editor `maxSteps` limits history-file replay rows, not CSV-free
+interactive canvas sessions or the Hall run duration.
 Saved execution evidence records actual methods, fallbacks, work and tolerance
 scope. A requested `auto` method or a successful run alone is not a global
 accuracy guarantee. Inspect model assumptions and result provenance before
