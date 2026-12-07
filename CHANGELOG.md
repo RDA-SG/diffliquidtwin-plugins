@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.10
+
+- Paired with Platform 0.13.9 (Wave 23 DSE lossless MCP reads through 128 KiB, revision-bound `READ_PAGE` paging, compact write/delete receipts, live floating-island differential pressure, and Editor/Hall closure) and Engine 0.12.7. Clarifies unpaged Named `get_artifact` lossless behavior versus explicit `rowOffset` legacy paging. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
+
 ## 0.5.9
 
 - Paired with Platform 0.13.8, which adds surface-anchored zoom and consistent CAD navigation in Hall and the standalone Editor, and Engine 0.12.7. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
