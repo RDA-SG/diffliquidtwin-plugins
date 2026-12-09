@@ -41,16 +41,32 @@ Never catch or swallow `ValueError` from `ctx.publish`,
 `ctx.publish_solver_state` or `ctx.publish_artifact`; let the job report the
 validation failure.
 
+Use `thermal_transport.model = "conservative"` (the default) for fixed liquid
+inventory, stopped-flow conduction, resolved flow reversal, local energy storage
+or four-port chiller heat rejection. It models sensible heat, not filling,
+draining or phase change. Choose `"reduced"` explicitly to reproduce historical
+outlet and node-mixing laws, not for spatially resolved low- or zero-flow
+transport. A coupled chiller or `chiller_condenser_side` requires conservative
+transport.
+
 Conservative scene export derives routed pipe inventory from the inner bore and
 route length. A two-port `Tank` can derive liquid inventory with
 `source.basis="3d-instance-geometry"`; this is a model assumption, not a
-measured volume. A one-port `ExpansionTank` does not infer thermal inventory
-from its chassis. Its mechanical cushion uses separate Engine parameters,
-including `total_volume` (default 0.10 m³) and `initial_liquid_volume`
-(default 0.03 m³). Strict equipment such as HX/CDUs, chillers, towers, CRAH
-coils and cold plates needs declared `thermal_geometry` or an explicitly
-selected `referenceInventory` assumption with recorded provenance. Do not use
-bounding boxes as a substitute; reduced physics requires an explicit choice.
+measured volume. A one-port `ExpansionTank` is a mechanical pressure reference,
+not a liquid passage; its chassis does not define `thermal_geometry`, and
+conservative transport does not support `network_volumes`. The cushion uses
+separate Engine parameters, including `total_volume` (default 0.10 m³) and
+`initial_liquid_volume` (default 0.03 m³). Strict equipment such as HX/CDUs,
+chillers, towers, CRAH coils and cold plates needs declared `thermal_geometry`
+or an explicitly selected `referenceInventory` assumption with recorded
+provenance. Do not use bounding boxes as a substitute for passage inventory.
+Author `volume_m3`,
+`flow_area_m2`, `length_m` and `source` per passage. Omit both `cells` and
+`cell_edges` to let Engine preparation choose the mesh; specify either to pin
+it. On aligned uniform grids with balanced counterflow, the high-NTU upwind
+effectiveness ceiling is `N/(N+1)` for `N` cells per stream. Refine or qualify
+the mesh for the intended operating envelope. See
+[thermal inventory and meshes](references/advanced.md#author-thermal-inventory-and-meshes).
 
 For pump NPSH, use `inletArea` first, then `suctionDiameter`, then an explicit
 `scenario.safetyLimits.pumpInletDiameterM`. Otherwise use the suction-end bore
@@ -277,15 +293,20 @@ Attach an executable supported solverModel, or use advertised solverExport for
 two-port devices (including crah_coil and cooling_tower), four-port
 heat_exchanger/CDU and chiller, and one-port expansion_tank. HX ports use
 secondary_in/out (or in/out) plus primary_in/out; chiller uses evap_in/out and
-cond_in/out. Paired passages retain primary_hx_mapping/chiller_coupling,
-primary_fluid and explicit thermal_geometry. Keep `nodes`, `components`,
-`observations` and `couplings` separate in `solverModel.metadata.spatialMapping`.
+cond_in/out. Compact owners use `thermal_geometry.primary` for HX/CDUs or
+`thermal_geometry.condenser` for chillers, with `primary_fluid` for the compact
+companion. Explicit `primary_hx_mapping` or `chiller_coupling` bindings use the
+companion edge's own geometry and liquid. Hall rejects an owner-side
+`primary_fluid` override when it binds an explicit companion edge; set `fluid`
+on the companion passage/circuit instead. See
+[companion passage rules](references/advanced.md#bind-four-port-companion-passages).
+Keep `nodes`, `components`, `observations` and `couplings` separate in
+`solverModel.metadata.spatialMapping`.
 For an HX, an unassigned primary companion can inherit the secondary's spatial
 owner. If the primary explicitly maps to another object, do not count it in the
 secondary object's `solverEdgeIds`. Use the exact solver passage ID to inspect
 its results. Follow the [solver input rules](#solver-inputs-for-sealed-and-open-circuits)
-for pressure boundaries and pipes. Conservative transport is the default where
-admitted. Follow the [inventory rules](#simulation-scope-and-physical-evidence)
+for pressure boundaries and pipes. Follow the [inventory rules](#simulation-scope-and-physical-evidence)
 for strict equipment and tanks. Reference assumptions remain engineering
 idealizations, without OEM calibration. Reference equipment may remain visual-only.
 
@@ -350,8 +371,12 @@ chosen operating points, not transient peaks or continuous-time safety.
 
 For dynamic events (for example, a load step, pump trip or recovery), use
 transient `run_simulation` with the scenario's schedules. Prefer JSON
-configuration for ordinary simulation; use `ctx.simulator()` inside
-`run_analysis` when custom Python needs to drive the transient solve explicitly.
+configuration for ordinary simulation. In `run_analysis`, use `ctx.topology()`
+for a fresh pre-event baseline (fixed DSX isolation, no dynamic events even at
+`t=0`) and `ctx.simulator(parameter_apply=...)` for a fresh isolated transient
+simulator with nominal scenario parameters and an optional callback. Keep its
+`execution_observer` for managed reports. Neither call solves or replays events;
+see [analysis factories](references/advanced.md#build-independent-analysis-instances).
 For an existing scene, read `get_scene(sceneId)` for its saved scenario,
 numerical association and revision before stage 4. Validate a complete config
 against the advertised ordinary schema. Validation checks static admission
@@ -388,8 +413,7 @@ For parameterized Hall inputs, `recordIntervalS` must be a multiple of `dt`.
 Leave headroom below `MAX_FIELD_CELLS = 8_000_000` for the combined scene; see
 [campus sampling](references/advanced.md#sample-a-generic-campus-scene) for the
 budget and an example. Correct invalid dependent times rather than trimming events
-or loosening precision. Conservative support is subject to Engine admission;
-reduced remains frozen and explicit, with different physical assumptions.
+or loosening precision.
 
 ### Solver inputs for sealed and open circuits
 
@@ -435,6 +459,15 @@ When `solverState` is absent on an older service, check its actual validation
 and run evidence rather than inferring readiness from `solverBound` or
 `solverModel`. Use the authored scene for geometry inspection and an explicit
 saved run for historical results.
+
+For ordinary scenes, inspect `configure_scenario` receipt `preflight` on both
+validation (`validateOnly=true`) and save. Check `pressureReferences`,
+`energyStateCount`, `runtimeConditions` and `warnings` when present. Read
+`get_hall(sceneId=..., includeConfiguration=true).configuration.reports.admission`
+for current scene admission and `get_observation_reports(runId=...).admission`
+for saved run admission. Advisory warnings can accompany a pass; a missing
+`warnings` field is not an empty list. See
+[preflight and warning inspection](references/advanced.md#inspect-static-preflight-and-warnings).
 
 ## Inspect results and physical evidence
 

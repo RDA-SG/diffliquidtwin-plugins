@@ -94,7 +94,7 @@ commit IDs, revisions and warnings; use the corresponding read for details.
 | Operation | Named receipt and readback |
 | --- | --- |
 | `create_scene` / `update_scene` | `sceneId`, `revision`, counts and compact readiness diagnostics; read the document and exact diagnostics with `get_scene`. |
-| `configure_scenario` with `sceneId` | Includes `validated`, scene and geometry revisions, compact `preflight` and `diagnostics`, and `equipmentCount`. Both validation and save omit the scenario and equipment ID list; only a save persists settings. Read saved inputs with `get_scene`. This projection is specific to ordinary scene configuration, not Hall configuration. |
+| `configure_scenario` with `sceneId` | Includes `validated`, scene and geometry revisions, compact [`preflight`](#inspect-static-preflight-and-warnings) and `diagnostics`, and `equipmentCount`. Both validation and save omit the scenario and equipment ID list; only a save persists settings. Read saved inputs with `get_scene`. This projection is specific to ordinary scene configuration, not Hall configuration. |
 | `import_load_profile` | `profileId`, compact `profile` (including `revision` and `seriesTotal`) and `warnings`, not `preview`; read `get_load_profile(previewOnly=true)` separately. |
 | `bind_load_profile` | `profileId`, `bound`, `validateOnly`; applying also returns `draftRevision`. Neither the validation nor the apply echoes the candidate scenario or preview. |
 | `publish_artifact` / `publish_result_fields` | Artifact metadata includes `artifact.id` and `artifact.revision`, without `artifact.content`; use `get_artifact`. Field descriptors omit values and may fold long axes; read descriptors with `get_hall` and values with `query_results`. |
@@ -187,6 +187,34 @@ run/entity/time/window so the user can revisit evidence. Immutable source
 snapshots preserve independence from source deletion without establishing
 predictions under changed inputs.
 
+### Build independent analysis instances
+
+Check `describe_hall` under `corePythonAPIs.analysisContext.methods` before
+using these factories. Each call parses `ctx.model` into a fresh topology;
+mutating a returned instance, including nested passage geometry, does not
+change `ctx.model` or a later instance. Edit `ctx.model` itself only when you
+intend to change the inputs for subsequent calls.
+
+- `ctx.topology(*, inertial_hydraulics=None)` returns the pre-event topology
+  with fixed DSX equipment isolation, excluding dynamic DSX events even at
+  `t=0`. It does not apply the simulator's nominal qualification parameter
+  callback and has no managed execution observer. Use it for static queries
+  or a steady solve with the intended parameters and controls applied explicitly.
+- `ctx.simulator(*, dt=None, dtype=None, verbose=False, parameter_apply=None,
+  **solver_options)` builds a fresh `TransientSimulator` using saved settings
+  and validated overrides. Before simulator initialization, it applies the
+  nominal scenario values from active `gradientQualification.parameters`,
+  then calls the optional `parameter_apply(topology)` on that same local
+  topology. Construction does not execute a solve or apply scenario events.
+  Drive the simulation explicitly with the intended initial state, loads,
+  controls and events; use `run_simulation` for ordinary scenario replay.
+- Keep the factory's `sim.execution_observer` installed so `run()` and
+  `rollout_tensor()` report actual execution, not just the requested settings.
+  The observer captures the report, resolved topology and solver settings at
+  completion for `managedExecutions`; construction alone records no execution.
+  A failure report is not a solved state, and arbitrary Engine instances do not
+  automatically produce managed reports.
+
 ### Publish accepted solver states
 
 Before submitting Python to a remote backend, call `describe_hall`. Confirm
@@ -213,11 +241,9 @@ ctx.publish_solver_state(topology, state)
 ```
 
 A series of steady points is not a transient trajectory. Use `run_simulation`
-with explicit scenario schedules for load steps, trips, recovery and other
-time-dependent behavior. For custom transient Python, `ctx.simulator()` builds
-the shared `TransientSimulator` using saved solver settings and validated
-overrides; execute it explicitly and supply the applicable loads, controls and
-events. Neither constructing the simulator nor publishing a state runs a solve.
+with explicit scenario schedules for load steps, trips or recovery, or the
+[simulator factory](#build-independent-analysis-instances) for custom transient
+Python. Publishing an accepted state does not run a solve.
 
 - Pass an Engine `Topology` or `TransientSimulator` with an accepted Engine state
   dict (with `node_pressures`, `node_temperatures`, `component_flows` and optional
@@ -523,11 +549,9 @@ air flow or UA_coil for the Engine's mass-flow and UA contract.
 
 `solverExport` on `cooling-scene/v1` supports four-port HX/CDU and chiller,
 two-port CRAH/tower, and one-port `expansion_tank`. Export preserves exact port
-node identities, primary fluid assignments, paired passage couplings and
-conservative geometry. Boundary port targets use the skill's
+node identities, passage liquids, paired couplings and conservative geometry.
+Boundary port targets use the skill's
 [per-segment escaping](../SKILL.md#author-3d-geometry), not raw colon joining.
-Use the shared [inventory rules](../SKILL.md#simulation-scope-and-physical-evidence):
-`Tank` can derive liquid inventory in a way `ExpansionTank` cannot.
 The 2D editor retains paired legs, geometry, parameters
 and runtime setpoints. Published `storedEnergyJ`/`externalHeatW` sum represented
 sensible stores/sources; mechanical expansion tanks have empty sums (zero).
@@ -560,6 +584,82 @@ the instantaneous Engine balance defect remains a separate certificate.
 All geometry and plant ratings are illustrative unless a declared physical
 source replaces them. Static admission and saved samples do not certify
 OEM operation, continuous safety, spatial accuracy or trajectory gradients.
+
+### Author thermal inventory and meshes
+
+Choose the [thermal transport model](../SKILL.md#simulation-scope-and-physical-evidence)
+for the physics you need. Selecting conservative transport does not supply a
+missing inventory. In a flat V3 model, put the physical dimensions on each
+liquid passage's `thermal_geometry`, not in constructor `params`. For example,
+an illustrative passage inventory for `CDU-01` is:
+
+```json
+{
+  "volume_m3": 0.0002,
+  "flow_area_m2": 0.001,
+  "length_m": 0.2,
+  "source": {"basis": "Illustrative design assumption"}
+}
+```
+
+Author positive finite dimensions and a nonempty `source` (string or mapping).
+`flow_area_m2` is the effective axial liquid-conduction area, not wall area or
+a substitute for `UA`. `parallel_volume_fraction` and `wall` are physical
+fields, not mesh settings. Use a declared `referenceInventory` with provenance
+when supported by the scene schema; do not present it as measured data.
+
+- **Let Engine size the grid:** omit both `cells` and `cell_edges`. Engine
+  `enable_physical_thermal_model` preserves the inventory and fills in the
+  mesh per passage, including companions. HX passages normally use
+  source-resolving grids; a requested `heat_exchanger_cells` selects uniform
+  sizing unless a `heat_exchanger_mesh` mapping is also supplied.
+  `chiller`, `chiller_condenser_side`, `crah_coil` and `cooling_tower` use
+  `distributed_cells` (default 32) and need explicit physical inventories.
+  Direct Engine loading without preparation does not run this mesh policy.
+- **Pin a grid:** give `cells` for a uniform grid or `cell_edges` for normalized
+  edges from 0 to 1. If both are present they must agree; otherwise infer the
+  count as `len(cell_edges) - 1` from the edges. On a conservative `Pipe`,
+  explicit nonzero `params.n_cells` must agree with either pinned mesh form.
+  Omitted or zero `n_cells` lets the pinned mesh supply the effective count.
+  Preparation preserves declared grids unless an explicit mesh override or
+  resolution qualification targets them. Meshes stay fixed during solves and
+  differentiation.
+- **Check coarse-grid error:** for balanced counterflow with equal stream
+  heat-capacity rates and aligned uniform grids of `N` cells per stream,
+  high-NTU effectiveness is bounded by `N/(N+1)` (0.5 at one cell, about
+  0.94 at 16). This illustrates upwind truncation, not a universal bound for
+  unequal grids, parallel flow or capacity-limited devices. Refine and check
+  duty, temperatures, stored energy and relevant sensitivities for the study.
+
+### Bind four-port companion passages
+
+- **Compact:** both four-port owners use `primary_from` and `primary_to`, with
+  optional `primary_edge_id`, `primary_spec` and `primary_params`. Use
+  `thermal_geometry.primary` for HX/CDUs and `thermal_geometry.condenser` for
+  chillers. The other companion key is an alias; if both are supplied they
+  must match after mesh normalization. Set owner `fluid` for the secondary or
+  evaporator and `primary_fluid` (default `water`) for the generated companion.
+  Engine can infer omitted compact HX companion geometry from that circuit's
+  bores, but a chiller and its condenser need explicit inventories.
+- **Explicit:** in `primary_hx_mapping` or `chiller_coupling`, the bound
+  companion edge supplies its own `thermal_geometry` and `fluid` (falling back
+  to the model fluid when omitted). Owner-side companion geometry and liquid
+  do not override the bound edge. Hall `componentParameters` rejects
+  `primary_fluid` on an owner that binds an explicit companion edge; set
+  `fluid` on that passage/circuit instead. Conservative HX film properties
+  use the bound primary liquid. Each junction shares one liquid, but thermally
+  coupled circuits can use different liquids, for example `dowfrost-lc25`
+  secondary and `water` primary at `CDU-01`.
+- **External HX primary:** use `thermal_geometry.primary` and `primary_fluid`.
+  Without declared primary geometry, Engine can estimate it from an explicit
+  positive nominal `primary_flow_m3s` and `primary_design_velocity_m_s`; it
+  does not copy the secondary bore. A zero-flow operating schedule does not
+  erase the fixed design geometry.
+- **ExpansionTank:** `expansion_tank` is a mechanical pressure reference, not a
+  liquid passage. Preparation neither adds `thermal_geometry` nor uses it
+  for bore inference. Conservative expansion uses connected liquid inventories
+  and does not support `network_volumes`. Do not use the two-port `Tank`
+  inventory rules for an `ExpansionTank` chassis.
 
 ### Check part coverage
 
@@ -595,6 +695,38 @@ geometry, Engine checks any supplied `flow_area_m2`, `volume_m3` and `length_m`
 with `rel_tol=1e-6` and zero absolute tolerance. Remove stale derived fields or
 regenerate the geometry after a dimension change; do not adjust the physical
 dimensions to match old metadata.
+
+### Inspect static preflight and warnings
+
+For an ordinary scene, use `configure_scenario(sceneId=..., config=...,
+validateOnly=true)` for static admission and target checks without saving or
+solving. Inspect the compact `preflight` block on **both** validation and save:
+`pressureReferences` for pressure/temperature boundary evidence,
+`energyStateCount` for the conservative state count (`null` for reduced),
+`runtimeConditions` for limits of static admission such as the need to prescribe
+an actual inflow reservoir's liquid temperature, and `warnings` for advisories. For current
+scene inputs, inspect
+`get_hall(sceneId=..., includeConfiguration=true).configuration.reports.admission`.
+For a saved run, inspect `get_observation_reports(runId=...).admission`; the
+saved admission reflects the submitted inputs, not a later scene edit. In
+Engine Python, call `parser.preflight.preflight_model(model, solver_options=...)`
+on the exact prepared inputs intended for execution.
+
+Inspect each warning by `code` and its structured fields, not by parsing
+`message`:
+
+| `code` | What to check |
+| --- | --- |
+| `coarse_heat_exchange_mesh` | `componentId`, `componentType` and `cells`: an active conservative HX, chiller, `air_ntu` CRAH coil or cooling tower has an explicit owner mesh below 16 cells without a nonempty `resolution_certificate`. A `gradient_certificate` alone does not suppress the warning. |
+| `unprescribed_temperature_nodes` | `nodes`: open fixed-pressure references without a prescribed liquid temperature. `pressureReferences.unprescribedTemperatureNodes` can also list closed-loop gauge nodes; do not treat them as reservoirs. |
+| `unpaired_chiller_condenser_side` | `componentId`: the passive condenser passage has no bound chiller and receives no chiller heat rejection. |
+| `unused_component_parameter` | `componentId`, `parameter`, `inputName` and `source`: a declared input is not used. Review resolved parameters before relying on it. |
+
+An empty `warnings` list means no advisories were reported; an absent field
+means they were not collected. Bounded responses can summarize a large list
+with `truncated`, `count` and `preview`; do not treat the preview as exhaustive.
+Warnings do not override admission errors. A pass does not certify runtime
+convergence, spatial accuracy or gradients.
 
 ### Resolve initial fluid temperature
 
@@ -637,10 +769,10 @@ physics and keep the samples required for the study.
 
 ## Conservative and reduced estimation boundaries
 
-Conservative is the default where admitted. Reduced remains frozen and explicit;
-its quasi-steady HX/transparent-pipe behavior must not be applied to conservative
-models, which retain declared inventories and transport dynamics. Discover actual
-component/model applicability instead of combining schema-listed features.
+Follow the [physical model selection rules](../SKILL.md#simulation-scope-and-physical-evidence).
+Do not apply reduced quasi-steady HX or transparent-pipe behavior to conservative
+models. Check actual component applicability rather than assuming all features
+listed in the schema work together.
 
 `assimilate_states` supports first-order conservative backward-Euler EKF and
 fixed-window MHE alongside reduced frozen-inlet linearly implicit Euler estimation.
