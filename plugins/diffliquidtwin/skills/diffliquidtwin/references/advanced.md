@@ -108,22 +108,52 @@ contracts. Do not call `hall_api` from the model to obtain a larger receipt.
 ### Exploded view routing and readback
 
 See the skill's [`focus_hall(explode=...)` examples](../SKILL.md#present-retain-and-clean)
-and confirm support with `describe_hall(section="semantics")`. Explode is
-independent of time, playback, results coloring, camera, selection, model display
-and visibility. It does not edit the scene or solver model.
+and check `describe_hall(section="semantics")` for Wave 26 support. These Hall
+views do not edit the scene, solver model or saved results.
 
-For focused assembly explode, discover the exact spatial ID for a composite
-rack or equipment assembly, such as the CDU labeled `CDU-01` in `DH01` near
-`Row-02L`. A label or container name is not necessarily a spatial ID. Explicit
-unknown IDs and atomic or non-assembly targets (such as `node:*`, a bare pipe or
-quick-connect segment, an air duct or an uninstalled reservation) fail with
-`ValueError`. In a multi-DU DSX run, an explicit assembly target participates in
-partition selection (`detailHall`, `detailDu`) and in global/local ID remapping
-(`globalToLocal`, `localToGlobal`), like `cameraTarget` and `inspectionTarget`.
-Use the target's global spatial ID to route across DUs rather than guessing at
-a partition-local ID. An inherited target that no longer resolves to an assembly
-after a scene, run or DU switch collapses to `null`; deleting the active scene
-or run also collapses the view.
+**Elevation Cut (`target: null`).** This top-down dollhouse cutaway changes
+visibility and opacity, not coordinates. Pipes, risers, flow arrows, equipment,
+floors and grids stay at their physical positions. The stages build on each other:
+
+| Factor | What the cut reveals |
+| --- | --- |
+| `0 < factor <= 0.35` | **Overhead** (`0.35`): ghost roofs, ceilings and canopies to reveal headers and rack tops. |
+| `0.35 < factor <= 0.70` | Show walls and containment as `0.35 m` cutaway curbs and X-ray dry outer equipment shells, without changing the baseline enclosure setting. |
+| `0.70 < factor <= 1.00` | **Underfloor** (`1.00`): X-ray elevated raised-floor decks and dry housings over a solid ground slab. Wetted routes and components, including vertical risers, stay crisp. |
+
+**Explode assembly (`target: "<spatialId>"`).** Only three anatomy-backed
+families qualify:
+
+- **Populated server racks (`rack`, `gpu_rack`) — Focus-Slot Rail Pull-Out.**
+  The skeleton stays upright and stationary. The cabinet peel reveals all
+  slots' cold plates and thermal strips. One focused slot slides forward with
+  a lifted lid and two rear supply/return UQD whips to the manifold.
+- **Physical `cdu` skids — In-Place Peelaway Skid.** The outer door and cabinet
+  peel away. All descendant equipment stays whole at its authored coordinates
+  and is exempt from background and unmapped-result dimming. This does not
+  imply numerical coverage for unmapped parts.
+- **Rendered plate-stack exchangers — Bounded Coaxial Tie-Rod Fan-Out.**
+  Use `plate_heat_exchanger` with role `process` or `context`, or `heat_exchanger`
+  only if rendered as a plate stack. Plates and the movable follower `end-frame`
+  fan out along the tie-rod axis within a bounded travel; the ported head stays fixed.
+
+Reservations, unpopulated equipment, enclosures, logical groups (including
+`pod:<id>`) and shell-less `displayProxy` aliases are excluded. Use
+`inspectionTarget` (**Inspect inside**) rather than `explode` for CRAH/CRAC,
+FWU, Pump, Chiller, Cooling Tower, Tank, `support_rack`, manifolds and pipe
+junctions or valves. Explicit ineligible assembly targets raise `ValueError`
+and direct callers to `inspectionTarget`; unknown IDs are also rejected.
+
+Discover the exact spatial ID, such as that of `CDU-01` near `Row-02L` in `DH01`;
+labels and group names are not necessarily IDs. In multi-DU DSX runs, use the
+global spatial ID rather than guessing a partition-local ID. An explicit
+`explode.target` routes to its hall/DU through global/local ID remapping. If an
+explicit `entity`, `cameraTarget`, `spatialEntity`, `detailHall` or `detailDu`
+in the same request resolves to a different hall/DU, the request fails with
+`ValueError` instead of substituting a same-numbered local assembly. An
+inherited target persists if still valid and collapses to `null` if it no
+longer resolves after a source or DU switch. Deleting the active scene or run
+also collapses the view.
 
 `get_hall().view.explode` is the normalized requested state (`null` or
 `{ target, factor }`), not evidence of displacement. When verifying rendering,
@@ -132,16 +162,18 @@ check `context.appliedViewSequence` against `view.sequence` and read the live
 
 | Field | Meaning |
 | --- | --- |
-| `active` | Boolean: whether the renderer is actively exploding the view. |
-| `mode` | `none`, `stratum` or `assembly`. |
+| `active` | Whether the renderer is showing a cut, assembly peel or part displacement. |
+| `mode` | `none`, `stratum` (Elevation Cut) or `assembly`. |
 | `targetId` | Rendered assembly's spatial ID, or `null` without an assembly target. |
 | `factor` | Renderer-reported explode factor. |
-| `stratumCount` | Number of strata. |
-| `displacedPartCount` | Number of visually displaced parts. |
-| `tetheredPortCount` | Number of tethered ports. |
+| `stratumCount` | Occupied architectural/equipment peel bands (`0`–`4` for Elevation Cut), excluding datum plinth and grid helpers. |
+| `displacedPartCount` | Number of visually displaced parts; always `0` for Elevation Cut. |
+| `tetheredPortCount` | Number of tethered ports; always `0` for Elevation Cut. |
 
-An accepted stratum request can be inactive if there is only one occupied
-stratum. Settled human adjustments checkpoint into `view.explode` when
+At a positive factor, Elevation Cut reports `active: true` when `stratumCount > 0`
+even though the displacement and tether counts are both zero. An empty stage reports no occupied
+bands and is inactive. An assembly can also be active when only its shell peels
+and no parts move. Settled human adjustments checkpoint into `view.explode` when
 `context.appliedViewSequence` matches `view.sequence`. Picks hit the displaced
 geometry, but reported coordinates and quantities remain physical: the renderer
 subtracts the visual displacement from the hit point. `context.hover.point`

@@ -623,27 +623,33 @@ preserves existing pod/rack isolation, such as the scope around `Row-02L`;
 the mask persists across source switches and checkpoints. Neither control
 changes solver inputs or saved values.
 
-On services that advertise `explode` on `focus_hall`, use it to separate parts
-visually without changing physical geometry or results:
+Confirm the connected service supports Wave 26 Hall spatial revelation before
+using these `focus_hall` options. They do not change physical geometry or results:
 
-- `explode=null` restores the collapsed physical view.
-- `explode={"target":null,"factor":0.5}` (or `explode={"factor":0.5}`) selects
-  **Mode 1A — Facility Vertical Stratum Explode** along world `+Y`.
-- `explode={"target":"CDU-01","factor":0.5}` selects **Mode 1B — Focused
-  Assembly Explode**. Use a discovered spatial ID for a composite assembly,
-  not an atomic part or a solver node.
+- `explode=null` closes the cut or assembly view.
+- `explode={"target":null,"factor":0.35}` opens **Elevation Cut** at the
+  **Overhead** preset. Increase the factor to reveal wall curbs and dry-shell
+  X-Ray, then raised-floor X-Ray over solid ground. Nothing moves; hydraulic
+  routes remain intact.
+- `explode={"target":"CDU-01","factor":0.5}` opens **Explode assembly** if
+  `CDU-01` is the discovered spatial ID of a physical CDU skid. Only populated
+  server racks (`rack`, `gpu_rack`), physical `cdu` skids and rendered plate-stack
+  heat exchangers qualify. For coarse equipment, `support_rack`, manifolds,
+  pipe junctions and valves, use `inspectionTarget` (**Inspect inside**) instead.
 
 `factor` ranges from `0` to `1` and defaults to `1.0`. A factor of `0`
 normalizes the whole value to `explode=null`. Supplying `explode` replaces the
-whole value; an object without `target` selects Mode 1A, while a patch without
-`explode` preserves it unless it sets a non-null `inspectionTarget`. In the same
-patch, an active `explode` and a non-null `inspectionTarget` fail atomically.
-Activating either one on its own clears the other.
+whole value; an object without `target` selects Elevation Cut. Omitting `explode`
+from a patch preserves it unless the patch sets a non-null `inspectionTarget`.
+In the same patch, an active `explode` and a non-null `inspectionTarget` fail
+atomically. Activating either one on its own clears the other.
 
 Read `get_hall().context.explode` to verify what the renderer shows, not just
-`get_hall().view.explode`, which reports the normalized request. Hover and pick
+`get_hall().view.explode`, which reports the normalized request. An Elevation
+Cut with `stratumCount > 0` and a positive factor is `active: true` even though
+`displacedPartCount` and `tetheredPortCount` are both zero. Hover and pick
 readouts stay in physical coordinates. See [Exploded view routing and readback](references/advanced.md#exploded-view-routing-and-readback)
-for DSX multi-DU targets, telemetry fields and `visualOffsetM`.
+for cut stages, assembly behavior, DSX multi-DU routing and telemetry.
 
 Respect the user's **Follow AI** setting. When supported and enabled, it can frame the
 current `update_scene` revision from `activityDelta.focusBounds`: two XYZ
