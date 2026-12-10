@@ -623,6 +623,28 @@ preserves existing pod/rack isolation, such as the scope around `Row-02L`;
 the mask persists across source switches and checkpoints. Neither control
 changes solver inputs or saved values.
 
+On services that advertise `explode` on `focus_hall`, use it to separate parts
+visually without changing physical geometry or results:
+
+- `explode=null` restores the collapsed physical view.
+- `explode={"target":null,"factor":0.5}` (or `explode={"factor":0.5}`) selects
+  **Mode 1A — Facility Vertical Stratum Explode** along world `+Y`.
+- `explode={"target":"CDU-01","factor":0.5}` selects **Mode 1B — Focused
+  Assembly Explode**. Use a discovered spatial ID for a composite assembly,
+  not an atomic part or a solver node.
+
+`factor` ranges from `0` to `1` and defaults to `1.0`. A factor of `0`
+normalizes the whole value to `explode=null`. Supplying `explode` replaces the
+whole value; an object without `target` selects Mode 1A, while a patch without
+`explode` preserves it unless it sets a non-null `inspectionTarget`. In the same
+patch, an active `explode` and a non-null `inspectionTarget` fail atomically.
+Activating either one on its own clears the other.
+
+Read `get_hall().context.explode` to verify what the renderer shows, not just
+`get_hall().view.explode`, which reports the normalized request. Hover and pick
+readouts stay in physical coordinates. See [Exploded view routing and readback](references/advanced.md#exploded-view-routing-and-readback)
+for DSX multi-DU targets, telemetry fields and `visualOffsetM`.
+
 Respect the user's **Follow AI** setting. When supported and enabled, it can frame the
 current `update_scene` revision from `activityDelta.focusBounds`: two XYZ
 corners (minimum and maximum) enclosing added or updated equipment and pipes,

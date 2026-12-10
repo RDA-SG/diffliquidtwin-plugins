@@ -70,7 +70,7 @@ def test_source_version_matrix_matches_packaged_release(relative_path):
     assert observed == {product: {version} for product, version in expected.items()}
 
 
-def test_installed_codex_parser_discovers_the_remote_server(tmp_path):
+def test_installed_codex_parser_discovers_the_skill_and_remote_server(tmp_path):
     codex = shutil.which('codex')
     if codex is None:
         pytest.skip('Codex CLI is required for native plugin-loader acceptance')
@@ -113,7 +113,11 @@ def test_installed_codex_parser_discovers_the_remote_server(tmp_path):
             process.stdin.flush()
             result = request(2, 'plugin/read', dict(
                 marketplacePath=str(ROOT / '.agents/plugins/marketplace.json'), pluginName='diffliquidtwin'))
-            assert result['plugin']['mcpServers'] == ['diffliquidtwin']
+            plugin = result['plugin']
+            assert plugin['mcpServers'] == ['diffliquidtwin']
+            skill = next(skill for skill in plugin['skills']
+                         if Path(skill['path']).resolve() == PLUGIN / 'skills/diffliquidtwin/SKILL.md')
+            assert skill['enabled'] is True
         finally:
             process.terminate()
             try:

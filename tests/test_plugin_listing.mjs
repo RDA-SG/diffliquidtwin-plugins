@@ -19,6 +19,17 @@ test('Codex plugin listing contains valid starter prompts and packaged presentat
   }
 });
 
+test('the packaged skill links to its exploded-view reference section',()=>{
+  const skill=new URL('diffliquidtwin/SKILL.md',new URL(manifest.skills,plugin));
+  const match=readFileSync(skill,'utf8').match(/\[Exploded view routing and readback\]\(([^)]+)\)/);
+  assert.ok(match,'missing link to the exploded-view reference');
+  const reference=new URL(match[1],skill);
+  assert.equal(reference.pathname,new URL('references/advanced.md',skill).pathname);
+  const headings=[...readFileSync(reference,'utf8').matchAll(/^#{1,6} (.+)$/gm)];
+  assert.ok(headings.some(([,heading])=>`#${heading.toLowerCase().replaceAll(' ','-')}`===reference.hash),
+    `missing section ${reference.hash} in ${reference.pathname}`);
+});
+
 test('remote MCP configuration leaves OAuth client discovery to the host',()=>{
   const {mcpServers}=JSON.parse(readFileSync(new URL('.mcp.json',plugin),'utf8'));
   const server=mcpServers.diffliquidtwin;

@@ -105,6 +105,49 @@ commit IDs, revisions and warnings; use the corresponding read for details.
 Direct Python dispatch and app-private `hall_api` keep their own payload
 contracts. Do not call `hall_api` from the model to obtain a larger receipt.
 
+### Exploded view routing and readback
+
+See the skill's [`focus_hall(explode=...)` examples](../SKILL.md#present-retain-and-clean)
+and confirm support with `describe_hall(section="semantics")`. Explode is
+independent of time, playback, results coloring, camera, selection, model display
+and visibility. It does not edit the scene or solver model.
+
+For focused assembly explode, discover the exact spatial ID for a composite
+rack or equipment assembly, such as the CDU labeled `CDU-01` in `DH01` near
+`Row-02L`. A label or container name is not necessarily a spatial ID. Explicit
+unknown IDs and atomic or non-assembly targets (such as `node:*`, a bare pipe or
+quick-connect segment, an air duct or an uninstalled reservation) fail with
+`ValueError`. In a multi-DU DSX run, an explicit assembly target participates in
+partition selection (`detailHall`, `detailDu`) and in global/local ID remapping
+(`globalToLocal`, `localToGlobal`), like `cameraTarget` and `inspectionTarget`.
+Use the target's global spatial ID to route across DUs rather than guessing at
+a partition-local ID. An inherited target that no longer resolves to an assembly
+after a scene, run or DU switch collapses to `null`; deleting the active scene
+or run also collapses the view.
+
+`get_hall().view.explode` is the normalized requested state (`null` or
+`{ target, factor }`), not evidence of displacement. When verifying rendering,
+check `context.appliedViewSequence` against `view.sequence` and read the live
+`get_hall().context.explode` telemetry:
+
+| Field | Meaning |
+| --- | --- |
+| `active` | Boolean: whether the renderer is actively exploding the view. |
+| `mode` | `none`, `stratum` or `assembly`. |
+| `targetId` | Rendered assembly's spatial ID, or `null` without an assembly target. |
+| `factor` | Renderer-reported explode factor. |
+| `stratumCount` | Number of strata. |
+| `displacedPartCount` | Number of visually displaced parts. |
+| `tetheredPortCount` | Number of tethered ports. |
+
+An accepted stratum request can be inactive if there is only one occupied
+stratum. Settled human adjustments checkpoint into `view.explode` when
+`context.appliedViewSequence` matches `view.sequence`. Picks hit the displaced
+geometry, but reported coordinates and quantities remain physical: the renderer
+subtracts the visual displacement from the hit point. `context.hover.point`
+is physical; optional `context.hover.visualOffsetM` describes only the visual
+offset in meters. Do not use it as an elevation, length or solver input.
+
 ## Differentiation diagnostics
 
 Preserve returned `differentiationStatus` and `differentiationReason` separately
