@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.11
+
+- **Wave 24 — Conservative thermal modeling:** Engine 0.12.8 separates liquid inventory from mesh preparation, preserves authored passage meshes unless explicitly targeted for remeshing, and uses each heat-exchanger passage's liquid for film properties. Conservative preflight aligns with solver admission, and startup boundaries and the first control command are validated before they commit together. Platform reports preflight warnings and keeps analysis instances independent.
+- **Wave 25 — Orthogonal 3D exploded views:** In Hall, use `focus_hall(explode=...)` to separate facility strata vertically (Mode 1A) or open a focused assembly without moving neighboring equipment (Mode 1B). Read `get_hall().context.explode` to verify what the panel rendered. The Editor's ColdPlate3D view separates thermal layers along Z for slice inspection (Mode 2). These views do not change model geometry or simulation results.
+- Paired with Platform 0.13.10 and Engine 0.12.8. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
+
 ## 0.5.10
 
 - Paired with Platform 0.13.9 (Wave 23 DSE lossless MCP reads through 128 KiB, revision-bound `READ_PAGE` paging, compact write/delete receipts, live floating-island differential pressure, and Editor/Hall closure) and Engine 0.12.7. Clarifies unpaged Named `get_artifact` lossless behavior versus explicit `rowOffset` legacy paging. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
