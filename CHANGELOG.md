@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.12
+
+- **Wave 26 — Hall spatial inspection:** Explains stratum views, selection views, rack focus slots, and peel-away skid enclosures. Keep display-only requests separate from model edits, and confirm what the Hall panel rendered from its reported context.
+- Paired with Platform 0.13.11 and Engine 0.12.8. See [source provenance](SOURCE.md#release-pairing) for exact tags and commits. Installing the plugin does not deploy the backend.
+
 ## 0.5.11
 
 - **Wave 24 — Conservative thermal modeling:** Engine 0.12.8 separates liquid inventory from mesh preparation, preserves authored passage meshes unless explicitly targeted for remeshing, and uses each heat-exchanger passage's liquid for film properties. Conservative preflight aligns with solver admission, and startup boundaries and the first control command are validated before they commit together. Platform reports preflight warnings and keeps analysis instances independent.

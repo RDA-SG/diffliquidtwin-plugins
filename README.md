@@ -34,7 +34,7 @@ physical coverage, safety or gradient accuracy.
 The [ordinary-simulation upgrade design](docs/PLUGIN_PRODUCT_UPGRADE_DESIGN.md)
 is a historical record of the implemented Plugin, MCP and UI work and its
 original acceptance boundaries.
-The release pairs Plugin **0.5.11** with Platform **0.13.10** and Engine **0.12.8**.
+The release pairs Plugin **0.5.12** with Platform **0.13.11** and Engine **0.12.8**.
 See [source provenance](SOURCE.md#release-pairing) for the tags and commits, and
 [the changelog](CHANGELOG.md#0511) for Wave 24 thermal modeling and Wave 25 exploded
 views. The pairing does not identify the deployed service; existing client

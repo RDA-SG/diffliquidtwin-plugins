@@ -3,7 +3,7 @@
 Read this for requested analysis/objectives beyond ordinary JSON simulation.
 Discover current schemas and actual applicability; this is not a tool catalog.
 
-The packaged Plugin **0.5.11** release pairs with Platform **0.13.10** and
+The packaged Plugin **0.5.12** release pairs with Platform **0.13.11** and
 Engine **0.12.8**. Wave 16 and Wave 17 guidance applies only where the connected
 service supports it. Confirm connected-service support for the Wave 18 modeling
 and sampling guidance as well. The reference service retains the 43-tool MCP
